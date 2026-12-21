@@ -267,24 +267,42 @@ const CourseBuilder = () => {
         {/* ── Course header: planet, name, how much is done, publishing ── */}
         <Card variant="glass">
           <CardContent className="p-5 sm:p-6">
-            <div className="flex flex-wrap items-center gap-4 sm:gap-5">
-              <VoxelPlanet seed={c.slug} from={form.colorFrom} to={form.colorTo} type={form.planetType} size={72} />
-              <div className="min-w-0 flex-1">
-                <h1 className="truncate font-heading text-2xl font-bold text-foreground">{form.title || "Без названия"}</h1>
-                <p className="mt-1 text-muted-foreground">
-                  {stats.modules} {plural(stats.modules, ["модуль", "модуля", "модулей"])} · {stats.lessons}{" "}
-                  {plural(stats.lessons, ["урок", "урока", "уроков"])}
-                  {stats.lessons > 0 && (
-                    <>
-                      {" "}
-                      · видео {stats.videos} из {stats.lessons * 2} · заданий {stats.homework} из {stats.lessons}
-                    </>
-                  )}
-                </p>
+            {/* Phones: planet + text on one row, the button below at full width (side by side the
+                text column got squeezed to a few letters). */}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+              <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-5">
+                <VoxelPlanet
+                  seed={c.slug}
+                  from={form.colorFrom}
+                  to={form.colorTo}
+                  type={form.planetType}
+                  className="h-14 w-14 shrink-0 sm:h-[72px] sm:w-[72px]"
+                />
+                <div className="min-w-0 flex-1">
+                  <h1 className="break-words font-heading text-xl font-bold leading-tight text-foreground sm:truncate sm:text-2xl">
+                    {form.title || "Без названия"}
+                  </h1>
+                  <p className="mt-1 text-muted-foreground">
+                    <span className="whitespace-nowrap">
+                      {stats.modules} {plural(stats.modules, ["модуль", "модуля", "модулей"])}
+                    </span>{" "}
+                    ·{" "}
+                    <span className="whitespace-nowrap">
+                      {stats.lessons} {plural(stats.lessons, ["урок", "урока", "уроков"])}
+                    </span>
+                    {stats.lessons > 0 && (
+                      <>
+                        {" "}
+                        · <span className="whitespace-nowrap">видео {stats.videos} из {stats.lessons * 2}</span> ·{" "}
+                        <span className="whitespace-nowrap">заданий {stats.homework} из {stats.lessons}</span>
+                      </>
+                    )}
+                  </p>
+                </div>
               </div>
               {c.status === "PUBLISHED" && (
-                <a href={`/course/${c.slug}`} target="_blank" rel="noreferrer">
-                  <Button variant="glass" size="sm">
+                <a href={`/course/${c.slug}`} target="_blank" rel="noreferrer" className="w-full sm:w-auto">
+                  <Button variant="glass" size="sm" className="w-full sm:w-auto">
                     <ExternalLink className="mr-2 h-4 w-4" /> Страница на сайте
                   </Button>
                 </a>
