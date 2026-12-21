@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { httpUrl } from './url';
+import { newPassword } from './password';
+import { LOGIN_PASSWORD_MAX } from '../utils/passwordPolicy';
 
 // Multipart text fields arrive as strings; empty strings are treated as "cleared".
 export const updateProfileSchema = z.object({
@@ -12,8 +14,8 @@ export const updateProfileSchema = z.object({
 });
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Введите текущий пароль'),
-  newPassword: z.string().min(8, 'Минимум 8 символов').max(128),
+  currentPassword: z.string().min(1, 'Введите текущий пароль').max(LOGIN_PASSWORD_MAX),
+  newPassword: newPassword(),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

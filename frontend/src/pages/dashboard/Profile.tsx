@@ -324,6 +324,7 @@ const Profile = () => {
                   value={pwd.current}
                   onChange={(e) => setPwd((p) => ({ ...p, current: e.target.value }))}
                   placeholder="••••••••"
+                  autoComplete="current-password"
                 />
               </div>
               <div className="space-y-2">
@@ -333,9 +334,15 @@ const Profile = () => {
                   value={pwd.next}
                   onChange={(e) => setPwd((p) => ({ ...p, next: e.target.value }))}
                   placeholder="Минимум 8 символов"
+                  maxLength={128}
+                  autoComplete="new-password"
                 />
               </div>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Не подойдут простые пароли вроде 12345678 или qwerty и пароли с вашим логином или именем.
+              Надёжно и легко запомнить — 3–4 случайных слова.
+            </p>
             <Button type="button" variant="outline" onClick={changePassword} disabled={pwdSaving}>
               <KeyRound className="w-4 h-4 mr-2" />
               {pwdSaving ? "Сохраняем…" : "Изменить пароль"}

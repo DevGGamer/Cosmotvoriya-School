@@ -59,9 +59,24 @@ api.interceptors.response.use(
 );
 
 /** Extract a human-readable message from an API error response. */
+type ApiErrorBody = {
+  error?: {
+    message?: string;
+    code?: string;
+    details?: { formErrors?: string[]; fieldErrors?: Record<string, string[] | undefined> };
+  };
+  detail?: string;
+};
+
 export function getApiErrorMessage(error: unknown, fallback = "Что-то пошло не так"): string {
-  const e = error as AxiosError<{ error?: { message?: string }; detail?: string }>;
-  return e?.response?.data?.error?.message || e?.response?.data?.detail || fallback;
+  const e = error as AxiosError<ApiErrorBody>;
+  const body = e?.response?.data;
+  // A validation error names what is wrong in its details ("Пароль минимум 8 символов", "Слишком
+  // простой пароль…"): show that instead of the generic "Ошибка валидации".
+  const details = body?.error?.code === "VALIDATION" ? body.error.details : undefined;
+  const specific =
+    details?.formErrors?.[0] ?? Object.values(details?.fieldErrors ?? {}).find((m) => m?.length)?.[0];
+  return specific || body?.error?.message || body?.detail || fallback;
 }
 
 export default api;

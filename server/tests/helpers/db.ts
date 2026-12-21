@@ -1,12 +1,14 @@
-import bcrypt from 'bcryptjs';
 import type { Role, User } from '@prisma/client';
 import { prisma } from '../../src/lib/prisma';
+import { hashSync } from '@node-rs/argon2';
+import { ARGON2_OPTIONS } from '../../src/utils/password';
 
 export { prisma };
 
 export const TEST_PASSWORD = 'test-password-123';
-// Low bcrypt cost keeps fixtures fast; bcrypt.compare works with any cost.
-const passwordHash = bcrypt.hashSync(TEST_PASSWORD, 4);
+// One argon2id hash with the production settings, shared by every fixture user: hashing once
+// keeps fixtures fast, and logins in tests run the real check without triggering a rehash.
+const passwordHash = hashSync(TEST_PASSWORD, ARGON2_OPTIONS);
 
 /** Empty every table (keeps the schema). Call in beforeAll of a test file for isolation. */
 export async function resetDb(): Promise<void> {

@@ -813,7 +813,9 @@ const AdminPanel = () => {
                 type="password"
                 value={formData.password}
                 onChange={handlePasswordChange}
-                placeholder="Введите пароль"
+                placeholder="Пусто — сгенерируем сами"
+                maxLength={128}
+                autoComplete="new-password"
               />
             </div>
 
@@ -1126,6 +1128,8 @@ const AdminPanel = () => {
                 value={formData.password}
                 onChange={handlePasswordChange}
                 placeholder="Оставьте пустым, чтобы не менять"
+                maxLength={128}
+                autoComplete="new-password"
               />
             </div>
 

@@ -1,9 +1,8 @@
-import bcrypt from 'bcryptjs';
 import { QUEUED_TX, prisma } from '../lib/prisma';
 import { BadRequestError, ConflictError, NotFoundError } from '../core/AppError';
 import { lockTeacherSchedule, validateBookingSlots } from './schedule.service';
 import { logger } from '../lib/logger';
-import { generateRandomPassword } from '../utils/password';
+import { generateRandomPassword, hashPassword } from '../utils/password';
 import { slugify, randomSuffix } from '../utils/slug';
 import { notifyNewLead } from './message.service';
 import { notifyMany } from './notification.service';
@@ -270,16 +269,16 @@ export async function convertLead(leadId: string, input: LeadConvertInput, creat
     if (!teacher) throw new BadRequestError('Преподаватель не найден');
   }
 
-  // Slow work (logins, bcrypt) before the transaction, so the lead lock is held briefly.
+  // Slow work (logins, password hashing) before the transaction, so the lead lock is held briefly.
   const withParent = input.createParent !== false && Boolean(input.parentName || lead.name);
   const sLogin = await uniqueLogin(input.studentName || lead.childName || lead.name);
   const sPwd = generateRandomPassword();
-  const sHash = await bcrypt.hash(sPwd, 12);
+  const sHash = await hashPassword(sPwd);
   const parentCreds = withParent
     ? await (async () => {
         const login = await uniqueLogin(input.parentName || lead.name);
         const password = generateRandomPassword();
-        return { login, password, hash: await bcrypt.hash(password, 12) };
+        return { login, password, hash: await hashPassword(password) };
       })()
     : null;
 

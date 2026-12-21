@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { PrismaClient, type Role, type AchievementTrigger } from '@prisma/client';
+import { Algorithm, hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 
@@ -19,7 +20,19 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'admin12345';
 const SEED_DEMO = process.env.SEED_DEMO === undefined ? true : ['true', '1'].includes(process.env.SEED_DEMO);
 const DEMO_PASSWORD = 'demo12345';
 
-const hash = (plain: string) => bcrypt.hash(plain, 12);
+// Same settings as src/utils/password.ts (argon2id, OWASP baseline); kept here because the
+// seed does not import src/.
+const hash = (plain: string) =>
+  argonHash(plain, { algorithm: Algorithm.Argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
+/** Does the stored hash (argon2id, or bcrypt from before the switch) match this password? */
+const matches = async (plain: string, stored: string) => {
+  if (/^\$2[aby]\$/.test(stored)) return bcrypt.compare(plain, stored);
+  try {
+    return await argonVerify(stored, plain);
+  } catch {
+    return false;
+  }
+};
 
 const ACHIEVEMENTS: Array<{
   code: string;
@@ -73,7 +86,7 @@ async function main() {
   // admin12345 (e.g. the very first boot ran without ADMIN_PASSWORD): then ADMIN_PASSWORD replaces it.
   const existingAdmin = await prisma.user.findUnique({ where: { login: ADMIN_LOGIN }, select: { passwordHash: true } });
   const stillDefault =
-    !!existingAdmin && ADMIN_PASSWORD !== 'admin12345' && (await bcrypt.compare('admin12345', existingAdmin.passwordHash));
+    !!existingAdmin && ADMIN_PASSWORD !== 'admin12345' && (await matches('admin12345', existingAdmin.passwordHash));
   await prisma.user.upsert({
     where: { login: ADMIN_LOGIN },
     update: {
@@ -124,7 +137,7 @@ async function main() {
   if (!SEED_DEMO && process.env.DEPLOY_ENV === 'production') {
     for (const u of DEMO_USERS) {
       const found = await prisma.user.findUnique({ where: { login: u.login }, select: { id: true, passwordHash: true } });
-      if (found && (await bcrypt.compare(DEMO_PASSWORD, found.passwordHash))) {
+      if (found && (await matches(DEMO_PASSWORD, found.passwordHash))) {
         await prisma.user.update({
           where: { id: found.id },
           data: { passwordHash: await hash(randomBytes(24).toString('hex')), tokenVersion: { increment: 1 } },

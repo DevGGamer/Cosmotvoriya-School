@@ -1,12 +1,11 @@
-import bcrypt from 'bcryptjs';
 import type { Prisma, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { NotFoundError } from '../core/AppError';
+import { NotFoundError, ValidationError } from '../core/AppError';
+import { PERSONAL_PASSWORD_MESSAGE, weakPasswordReason } from '../utils/passwordPolicy';
 import { BUCKETS, removeObject } from '../lib/storage';
-import { generateRandomPassword } from '../utils/password';
+import { generateRandomPassword, hashPassword } from '../utils/password';
 import type { CreateUserInput, UpdateUserInput } from '../schemas/user.schema';
 
-const BCRYPT_COST = 12;
 
 const emptyToNull = (v: string | null | undefined): string | null => (v ? v : null);
 const toDate = (v: string | null | undefined): Date | null => (v ? new Date(v) : null);
@@ -144,9 +143,17 @@ export async function listTeachers() {
   return teachers.map(buildUserDTO);
 }
 
+/** A password the admin typed must not be built from the account's own login or name. */
+function assertNotPersonal(password: string | undefined, personal: (string | null | undefined)[]) {
+  if (password && weakPasswordReason(password, personal) === PERSONAL_PASSWORD_MESSAGE) {
+    throw new ValidationError(PERSONAL_PASSWORD_MESSAGE);
+  }
+}
+
 export async function createUser(input: CreateUserInput) {
+  assertNotPersonal(input.password, [input.login, input.name, input.surname, input.email]);
   const generated = input.password ? null : generateRandomPassword();
-  const passwordHash = await bcrypt.hash(input.password || generated!, BCRYPT_COST);
+  const passwordHash = await hashPassword(input.password || generated!);
 
   const user = await prisma.user.create({
     data: {
@@ -166,8 +173,17 @@ export async function createUser(input: CreateUserInput) {
 }
 
 export async function updateUser(id: string, input: UpdateUserInput) {
-  const existing = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+  const existing = await prisma.user.findUnique({
+    where: { id },
+    select: { role: true, login: true, name: true, surname: true, email: true },
+  });
   if (!existing) throw new NotFoundError('Пользователь не найден');
+  assertNotPersonal(input.password, [
+    input.login ?? existing.login,
+    input.name ?? existing.name,
+    input.surname ?? existing.surname,
+    input.email || existing.email,
+  ]);
 
   const data: Prisma.UserUpdateInput = {};
   if (input.login !== undefined) data.login = input.login;
@@ -178,7 +194,7 @@ export async function updateUser(id: string, input: UpdateUserInput) {
   if (input.phone !== undefined) data.phone = emptyToNull(input.phone);
   if (input.birthDate !== undefined) data.birthDate = toDate(input.birthDate);
   if (input.password) {
-    data.passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
+    data.passwordHash = await hashPassword(input.password);
     // A new password set by the admin logs out every session, same as a reset.
     data.tokenVersion = { increment: 1 };
   }
@@ -211,7 +227,7 @@ export async function removeUser(id: string) {
  */
 export async function resetPassword(id: string, opts: { keepTelegram?: boolean } = {}) {
   const newPassword = generateRandomPassword();
-  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
+  const passwordHash = await hashPassword(newPassword);
   await prisma.$transaction([
     prisma.user.update({ where: { id }, data: { passwordHash, tokenVersion: { increment: 1 } } }),
     ...(opts.keepTelegram ? [] : [prisma.telegramLink.deleteMany({ where: { userId: id } })]),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { newPassword } from './password';
 
 export const roleEnum = z.enum([
   'ADMIN',
@@ -29,8 +30,8 @@ const relationFields = {
 };
 
 export const createUserSchema = z.object({
-  login: z.string().trim().min(3, 'Логин минимум 3 символа'),
-  password: z.string().min(8, 'Пароль минимум 8 символов').optional().or(z.literal('')),
+  login: z.string().trim().min(3, 'Логин минимум 3 символа').max(100),
+  password: newPassword().optional().or(z.literal('')),
   name: z.string().trim().min(1, 'Имя обязательно').max(80),
   surname: z.string().trim().min(1, 'Фамилия обязательна').max(80),
   email: optionalEmail,
@@ -41,9 +42,9 @@ export const createUserSchema = z.object({
 });
 
 export const updateUserSchema = z.object({
-  login: z.string().trim().min(3).optional(),
-  // empty string = keep current; otherwise the same rules as everywhere (min 8)
-  password: z.string().min(8, 'Пароль минимум 8 символов').max(128).optional().or(z.literal('')),
+  login: z.string().trim().min(3).max(100).optional(),
+  // empty string = keep current; otherwise the same rules as everywhere
+  password: newPassword().optional().or(z.literal('')),
   name: z.string().trim().min(1).max(80).optional(),
   surname: z.string().trim().min(1).max(80).optional(),
   email: optionalEmail,
