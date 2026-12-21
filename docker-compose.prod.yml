@@ -1,0 +1,186 @@
+# Production stack (standalone file, not an override). Lives in /opt/kosmotvoria on the
+# server next to its .env (chmod 600) and the deploy/ folder. Deployed by
+# .github/workflows/deploy.yml; manual use:
+#   cd /opt/kosmotvoria
+#   IMAGE_TAG=<commit sha> docker compose -f docker-compose.prod.yml up -d
+# Guide (in Russian): docs/deploy/README.md
+#
+# Only Caddy publishes ports (80/443). Docker-published ports bypass UFW, so nothing else
+# (Postgres, MinIO, the API) may ever get a `ports:` entry here.
+
+name: kosmotvoria
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+networks:
+  # Internal traffic: frontend nginx → backend → db / minio.
+  app:
+    name: kosmotvoria_app
+  # Caddy ↔ frontend / minio. Fixed subnet: the frontend nginx trusts X-Forwarded-For
+  # only from here (REAL_IP_FROM below).
+  edge:
+    name: kosmotvoria_edge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  pgdata:
+  miniodata:
+  caddy_data:
+  caddy_config:
+
+services:
+  db:
+    image: postgres:15.17
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kosmotvoria}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (openssl rand -hex 24)}
+      POSTGRES_DB: ${POSTGRES_DB:-kosmotvoria}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [app]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    # MinIO no longer publishes new community images to Docker Hub; if the server
+    # cannot pull this tag, set MINIO_IMAGE in .env (see docs/deploy/README.md).
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-09-07T16-13-09Z}
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env (openssl rand -hex 24)}
+      MINIO_BROWSER: "off" # no web console in production
+    volumes:
+      - miniodata:/data
+    networks: [app, edge]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # One-shot: buckets + a least-privilege app user for the backend. Idempotent.
+  # The minio image ships the `mc` client, so no separate minio/mc image is needed.
+  minio-init:
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-09-07T16-13-09Z}
+    restart: "no"
+    logging: *logging
+    entrypoint: ["sh", "/minio-init.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      MINIO_APP_USER: ${MINIO_APP_USER:-kosmotvoria-app}
+      MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD:?set MINIO_APP_PASSWORD in .env (openssl rand -hex 24)}
+    volumes:
+      - ./deploy/minio-init.sh:/minio-init.sh:ro
+    networks: [app]
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  backend:
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX in .env, e.g. ghcr.io/owner/repo}/backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: production # strict production checks (prodGuard) — literal, never from .env
+      SERVER_PORT: 8000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kosmotvoria}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-kosmotvoria}
+      # Storage: internal endpoint for operations, public HTTPS endpoint (Caddy → minio)
+      # for presigned browser links. Least-privilege app user, not root.
+      MINIO_ENDPOINT: minio:9000
+      MINIO_USE_SSL: "false"
+      MINIO_PUBLIC_ENDPOINT: files.${DOMAIN:?set DOMAIN in .env, e.g. example.ru}
+      MINIO_PUBLIC_USE_SSL: "true"
+      MINIO_REGION: us-east-1
+      MINIO_ACCESS_KEY: ${MINIO_APP_USER:-kosmotvoria-app}
+      MINIO_SECRET_KEY: ${MINIO_APP_PASSWORD:?set MINIO_APP_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -hex 32)}
+      PUBLIC_SITE_URL: https://${DOMAIN:?set DOMAIN}
+      CORS_ORIGIN: https://${DOMAIN:?set DOMAIN}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env (12+ characters)}
+      SEED_DEMO: "false"
+      # Exactly one proxy hop reaches the API: the frontend nginx, which overwrites
+      # X-Forwarded-For with the real client IP (taken from Caddy via the realip module).
+      TRUST_PROXY: 1
+      MAX_VIDEO_MB: ${MAX_VIDEO_MB:-1024}
+      MAX_MATERIAL_MB: ${MAX_MATERIAL_MB:-500}
+      MAX_SUBMISSION_MB: ${MAX_SUBMISSION_MB:-200}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Optional: Telegram bot (empty token = bot off).
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-https://api.telegram.org}
+      # Optional: mail (empty SMTP_HOST = e-mails are only logged in the client journal).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-Космотвория <no-reply@kosmotvoriya.local>}
+      MAIL_TO: ${MAIL_TO:-}
+    networks: [app]
+    depends_on:
+      db:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    # Healthcheck: from the image (GET /api/health).
+
+  frontend:
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX}/frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      FILES_ORIGIN: https://files.${DOMAIN:?set DOMAIN}
+      # Caddy's network: only it may set the client IP via X-Forwarded-For.
+      REAL_IP_FROM: 172.30.0.0/24
+    networks: [app, edge]
+    depends_on:
+      # Started, not healthy: the SPA stays up even if the API is restarting
+      # (nginx resolves "backend" per request).
+      backend:
+        condition: service_started
+    # Healthcheck: from the image (GET /).
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env (Let's Encrypt notices)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates — keep this volume
+      - caddy_config:/config
+    networks: [edge]
+    depends_on:
+      frontend:
+        condition: service_started
+      minio:
+        condition: service_healthy

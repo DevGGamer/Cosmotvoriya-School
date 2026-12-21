@@ -1,0 +1,49 @@
+# Caddy: TLS (Let's Encrypt, automatic) + reverse proxy. The only container with
+# published ports (80, 443, 443/udp). DOMAIN and ACME_EMAIL come from /opt/kosmotvoria/.env
+# via docker-compose.prod.yml.
+{
+	email {$ACME_EMAIL}
+}
+
+(common_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+# Site + API. The frontend nginx serves the SPA and proxies /api to the backend.
+# Caddy sets X-Forwarded-For to the client IP (a client-supplied value is ignored because
+# the client is not a trusted proxy); nginx trusts it only from the caddy network subnet.
+{$DOMAIN} {
+	import common_headers
+	encode zstd gzip
+
+	# Lesson videos go through here: nginx allows 1100 MB on the video route.
+	request_body {
+		max_size 1200MB
+	}
+
+	reverse_proxy frontend:80
+}
+
+# Presigned file links (MinIO S3 API). The presigned signature covers the Host header,
+# so it must reach MinIO unchanged — Caddy keeps the original Host by default (do NOT add
+# `header_up Host ...`). Responses are streamed, no size limit on downloads.
+files.{$DOMAIN} {
+	import common_headers
+
+	request_body {
+		max_size 1200MB
+	}
+
+	reverse_proxy minio:9000 {
+		flush_interval -1
+	}
+}
+
+# Optional: www → apex redirect. Uncomment only after an A-record for www.<domain>
+# points to the server, otherwise Caddy keeps failing to get a certificate for it.
+# www.{$DOMAIN} {
+# 	redir https://{$DOMAIN}{uri} permanent
+# }

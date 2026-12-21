@@ -1,0 +1,129 @@
+# Local development / demo stack (http://localhost:3000). Production: docker-compose.prod.yml.
+#   docker compose up --build -d                 # db, minio, backend, frontend
+#   docker compose --profile tools up -d pgadmin # + pgAdmin on 127.0.0.1:8080
+
+networks:
+  myhost:
+    driver: bridge
+
+services:
+  db:
+    image: postgres:15.17
+    container_name: db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # Loopback only: reachable from this machine (host dev, SSH tunnel), never from the internet.
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - myhost
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  pgadmin:
+    image: dpage/pgadmin4:9.13
+    container_name: pgadmin
+    restart: unless-stopped
+    # Optional admin tool: started only with `--profile tools`.
+    profiles: ["tools"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    networks:
+      - myhost
+    ports:
+      - "127.0.0.1:8080:80" # admin tool — loopback only (use an SSH tunnel on a server)
+
+  minio:
+    # Pinned. MinIO no longer publishes new community images; this release is the one
+    # running locally. See docs/deploy/README.md ("Образ MinIO").
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-09-07T16-13-09Z}
+    container_name: minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "4000:9000" # S3 API — public: browsers download presigned URLs from here
+      - "127.0.0.1:4001:9001" # web console — loopback only
+    networks:
+      - myhost
+    volumes:
+      - ./minio_data:/data
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVER_PORT: 8000
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Internal endpoint for storage operations; public endpoint for browser-reachable presigned URLs.
+      MINIO_ENDPOINT: minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:4000}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://localhost}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
+      # Local demo defaults. On a real domain (PUBLIC_SITE_URL not localhost) the backend
+      # refuses to start with these — set ADMIN_PASSWORD, SEED_DEMO=false and strong secrets.
+      SEED_DEMO: ${SEED_DEMO:-true}
+      # The frontend nginx proxies /api here and overwrites X-Forwarded-For → 1 proxy.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      MAX_VIDEO_MB: ${MAX_VIDEO_MB:-1024}
+      MAX_MATERIAL_MB: ${MAX_MATERIAL_MB:-500}
+      MAX_SUBMISSION_MB: ${MAX_SUBMISSION_MB:-200}
+      # Telegram bot runs inside this backend (long polling, no public webhook needed).
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-https://api.telegram.org}
+    # Browsers reach the API through the frontend nginx (/api); :8000 is loopback-only
+    # for local debugging. Never publish it: it would bypass the proxy (and TRUST_PROXY).
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - myhost
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-} # empty = same origin via nginx /api
+    container_name: frontend
+    restart: unless-stopped
+    environment:
+      # nginx template (frontend/nginx/default.conf.template): CSP allows images/video
+      # from the presigned MinIO origin.
+      FILES_ORIGIN: http://${MINIO_PUBLIC_ENDPOINT:-localhost:4000}
+      REAL_IP_FROM: 127.0.0.1/32
+    ports:
+      - "3000:80"
+    networks:
+      - myhost
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  minio_data:

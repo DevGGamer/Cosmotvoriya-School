@@ -1,0 +1,75 @@
+#root {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 2rem;
+  text-align: center;
+}
+
+.logo {
+  height: 6em;
+  padding: 1.5em;
+  will-change: filter;
+  transition: filter 300ms;
+}
+.logo:hover {
+  filter: drop-shadow(0 0 2em #646cffaa);
+}
+.logo.react:hover {
+  filter: drop-shadow(0 0 2em #61dafbaa);
+}
+
+@keyframes logo-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  a:nth-of-type(2) .logo {
+    animation: logo-spin infinite 20s linear;
+  }
+}
+
+.card {
+  padding: 2em;
+}
+
+.read-the-docs {
+  color: #888;
+}
+
+/* Глобальные цветовые переменные */
+:root {
+  --bg-color: #ffffff;
+  --text-color: #1e1e1e;
+  --card-bg: #f8f8f8;
+  --accent-color: #007bff;
+}
+
+/* 🌙 Тёмная тема */
+.dark {
+  --bg-color: #121212;
+  --text-color: #eaeaea;
+  --card-bg: #1e1e1e;
+  --accent-color: #4dabf7;
+}
+
+/* 🌞 Светлая тема */
+.light {
+  --bg-color: #ffffff;
+  --text-color: #1e1e1e;
+  --card-bg: #f8f8f8;
+  --accent-color: #007bff;
+}
+
+/* Применяем переменные глобально */
+body {
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  transition: background-color 0.3s, color 0.3s;
+  margin: 0;
+  padding: 0;
+}

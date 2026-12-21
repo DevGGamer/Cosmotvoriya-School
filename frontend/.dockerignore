@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+coverage
+.env
+.env.*
+*.local
+*.log
+.git
+.vscode
+.idea
+Dockerfile
+.dockerignore
+bun.lockb

@@ -1,0 +1,79 @@
+# ── Secrets: never commit ───────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+server/.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.env
+!.env.example
+id_rsa*
+id_ed25519*
+# deploy key from docs/deploy/README.md (ssh-keygen -f gh-deploy)
+gh-deploy
+gh-deploy.pub
+*.kdbx
+credentials*.json
+secrets/
+# local docker-compose tweaks
+docker-compose.override.yml
+
+# ── Claude Code: only the shared launch config goes to git ─────────────────
+.claude/*
+!.claude/launch.json
+!.claude/settings.json
+
+# ── Dependencies / build output ─────────────────────────────────────────────
+node_modules/
+dist/
+dist-ssr/
+build/Release
+coverage/
+.nyc_output/
+*.lcov
+*.tsbuildinfo
+.npm/
+.eslintcache
+.cache/
+*.tgz
+
+# ── Local data (runtime volumes, dumps) ─────────────────────────────────────
+minio_data/
+backups/
+*.dump
+*.sql.gz
+
+# ── Python leftovers of the old backend ─────────────────────────────────────
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# ── Temp ────────────────────────────────────────────────────────────────────
+tmp/
+*.tmp
+*.local
+
+# ── Logs ────────────────────────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+*.pid
+*.pid.lock
+
+# ── Editors / OS junk ───────────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

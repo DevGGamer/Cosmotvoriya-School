@@ -1,0 +1,827 @@
+// PixelVerse / GameCraftCode — Prisma schema (PostgreSQL).
+// Структура курсов/прогресса нормализована в БД; бинари (видео, картинки,
+// материалы, план занятий) — в MinIO, в БД хранятся только object-ключи.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  METHODOLOGIST
+  MANAGER
+  TEACHER
+  STUDENT
+  PARENT
+}
+
+enum CourseStatus {
+  DRAFT
+  REVIEW // методист отправил на проверку — публикует только админ
+  PUBLISHED
+  ARCHIVED
+}
+
+enum LessonType {
+  VIDEO
+  PRACTICE
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  IN_REVIEW
+  REVIEWED
+  RETURNED // учитель вернул на доработку — ученик сдаёт заново (снова SUBMITTED)
+}
+
+enum CheckType {
+  TEACHER
+  AUTO
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  TRIAL_BOOKED // записан на пробное
+  TRIAL_DONE // пробное прошло
+  TRIAL_MISSED // пробное не состоялось
+  ACCOUNT_CREATED // аккаунт ученика создан, но оплаты ещё не было
+  CONVERTED // купил: есть платёж или пакет (ставится только биллингом)
+  REJECTED
+}
+
+enum TrialOutcome {
+  PENDING // ждёт проведения
+  ATTENDED // прошло
+  MISSED // не состоялось
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  login               String    @unique
+  passwordHash        String
+  name                String
+  surname             String
+  email               String?   @unique
+  phone               String?
+  birthDate           DateTime? @db.Date
+  role                Role      @default(STUDENT)
+  level               Int       @default(1)
+  coins               Int       @default(0)
+  balance             Int       @default(0)
+  avatarKey           String? // users/<id>/avatar.webp
+  meetingUrl          String? // ссылка на онлайн-занятие (Яндекс Телемост) — у преподавателя
+  tokenVersion        Int       @default(0) // bump → инвалидирует все выданные JWT (смена/сброс пароля)
+  // Look of the student's own star system («Моя система»): star style and backdrop keys from
+  // config/planetSkins.ts (STAR_STYLES / BACKDROPS); null = the free default.
+  systemStar          String?
+  systemBackdrop      String?
+  telegramPromptedAt  DateTime? // когда кабинет предложил подключить Telegram-бота (показываем один раз)
+  feedbackSnoozeUntil DateTime? // опрос «Как вам платформа?»: «Позже» откладывает показ до этой даты
+  calendarToken       String?   @unique // секретный токен для приватного iCal-фида
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  enrollments        Enrollment[]          @relation("StudentEnrollments")
+  taughtEnrollments  Enrollment[]          @relation("TeacherEnrollments")
+  platformFeedback   PlatformFeedback[]
+  lessonProgress     LessonProgress[]
+  submissions        Submission[]
+  givenFeedback      SubmissionFeedback[]  @relation("Reviewer")
+  achievements       UserAchievement[]
+  activities         UserActivity[]
+  projects           Project[]
+  teacherSlots       TeacherSlot[]         @relation("TeacherSlots")
+  teacherBookings    ClassBooking[]        @relation("TeacherBookings")
+  studentBookings    ClassBooking[]        @relation("StudentBookings")
+  ownedLeads         Lead[]                @relation("LeadOwner")
+  parentLinks        ParentStudent[]       @relation("ParentChildren")
+  childLinks         ParentStudent[]       @relation("StudentParents")
+  teacherAssignments TeacherAssignment[]
+  authoredCourses    Course[]              @relation("CourseAuthor")
+  lessonPackages     LessonPackage[]       @relation("StudentPackages")
+  payments           Payment[]             @relation("StudentPayments")
+  attendance         Attendance[]          @relation("StudentAttendance")
+  messages           ClientMessage[]       @relation("StudentMessages")
+  notifications      Notification[]
+  redemptions        Redemption[]
+  planetSkins        UserPlanetSkin[]
+  telegramLink       TelegramLink?
+  telegramCodes      TelegramConnectCode[]
+
+  @@index([role])
+}
+
+model ParentStudent {
+  parentId  String
+  studentId String
+  parent    User   @relation("ParentChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  student   User   @relation("StudentParents", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, studentId])
+  @@index([studentId])
+}
+
+model TeacherAssignment {
+  teacherId String
+  courseId  String
+  teacher   User   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([teacherId, courseId])
+  @@index([courseId])
+}
+
+model Course {
+  id     String       @id @default(cuid())
+  slug   String       @unique
+  status CourseStatus @default(DRAFT)
+
+  // — публичный/маркетинговый facet —
+  title               String
+  description         String
+  ageRange            String?
+  difficulty          String?
+  durationText        String?
+  icon                String?
+  iconAssetKey        String?
+  colorFrom           String?
+  colorTo             String?
+  planetType          String? // вид воксельной планеты курса (config/planetSkins.ts); null = по slug
+  isFeatured          Boolean  @default(false)
+  rating              Float?
+  skills              String[] @default([])
+  importance          String? // «Почему этот курс важен?» — абзац для страницы курса
+  skillsGained        Json     @default("[]")
+  outcomes            Json     @default("[]")
+  projectsShowcase    Json     @default("[]")
+  instructorsShowcase Json     @default("[]")
+
+  // — продажный facet (private: manager/methodologist/admin) —
+  price         Int?
+  salesPitch    String?
+  internalNotes String?
+  lessonPlanKey String? // courses/<id>/lesson-plan.pdf
+
+  // — согласование публикации (методист → админ) —
+  reviewNote  String? // комментарий админа при возврате на доработку
+  submittedAt DateTime? // когда отправлен на проверку
+
+  // — служебное —
+  authorId  String?
+  author    User?    @relation("CourseAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // — учебный facet —
+  modules     Module[]
+  enrollments Enrollment[]
+  teachers    TeacherAssignment[]
+  bookings    ClassBooking[]
+  packages    LessonPackage[]
+  attendance  Attendance[]
+
+  @@index([status, order])
+}
+
+model Module {
+  id          String       @id @default(cuid())
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title       String
+  skills      String[]     @default([])
+  order       Int          @default(0)
+  lessons     Lesson[]
+  assignments Assignment[]
+
+  @@index([courseId, order])
+}
+
+model Lesson {
+  id            String           @id @default(cuid())
+  moduleId      String
+  module        Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title         String
+  type          LessonType       @default(VIDEO)
+  order         Int              @default(0)
+  storyVideoKey String? // сюжетное видео (вступление)
+  videoKey      String? // обучающее видео
+  storyNote     String? // о чём сюжетное видео — подпись для ученика
+  teachingNote  String? // о чём обучающее видео — подпись для ученика
+  durationSec   Int?
+  materials     LessonMaterial[]
+  progress      LessonProgress[]
+  assignments   Assignment[]
+
+  @@index([moduleId, order])
+}
+
+model LessonMaterial {
+  id        String   @id @default(cuid())
+  lessonId  String
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  title     String
+  objectKey String
+  mime      String
+  sizeBytes Int
+  createdAt DateTime @default(now())
+
+  @@index([lessonId])
+}
+
+// TRIAL — пробный доступ (roadmap заблокирован, виден только экран пробного занятия);
+// FULL — полный доступ. unlockedAt != null означает, что запись была пробной и куплена.
+enum EnrollmentAccess {
+  TRIAL
+  FULL
+}
+
+model Enrollment {
+  id         String           @id @default(cuid())
+  studentId  String
+  courseId   String
+  teacherId  String?
+  access     EnrollmentAccess @default(FULL)
+  unlockedAt DateTime? // когда пробный доступ разблокировали в полный
+  startDate  DateTime         @default(now()) @db.Date
+  createdAt  DateTime         @default(now())
+  student    User             @relation("StudentEnrollments", fields: [studentId], references: [id], onDelete: Cascade)
+  course     Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  teacher    User?            @relation("TeacherEnrollments", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, courseId])
+  @@index([courseId])
+  @@index([teacherId])
+}
+
+model LessonProgress {
+  id          String   @id @default(cuid())
+  studentId   String
+  lessonId    String
+  completedAt DateTime @default(now())
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId])
+  @@index([lessonId])
+}
+
+model Assignment {
+  id          String           @id @default(cuid())
+  moduleId    String?
+  lessonId    String?
+  title       String
+  description String
+  maxGrade    Int              @default(100)
+  criteria    Json             @default("[]")
+  checkType   CheckType        @default(TEACHER)
+  spec        Json             @default("{}") // AUTO: { questions: [{ text, options[], correct }] }
+  order       Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  module      Module?          @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  lesson      Lesson?          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  submissions Submission[]
+  files       AssignmentFile[]
+
+  @@index([moduleId])
+  @@index([lessonId])
+}
+
+/// Материалы задания от методиста (bucket materials): условие, архив с картинками,
+/// unitypackage, стартовый код… Ученик видит их в начале вкладки «Задание».
+model AssignmentFile {
+  id           String     @id @default(cuid())
+  assignmentId String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  objectKey    String
+  fileName     String
+  sizeBytes    Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([assignmentId])
+}
+
+model Submission {
+  id           String              @id @default(cuid())
+  assignmentId String
+  studentId    String
+  codeContent  String?             @db.Text
+  comment      String?
+  answers      Json? // AUTO: number[] выбранных вариантов
+  attempts     Int                 @default(1) // AUTO: сколько раз проходили тест (лимит — AUTO_MAX_ATTEMPTS)
+  status       SubmissionStatus    @default(SUBMITTED)
+  returnNote   String?             @db.Text // что доработать (последний возврат; остаётся после повторной сдачи)
+  returnedAt   DateTime? // когда вернули на доработку; != null после пересдачи = «повторная сдача»
+  submittedAt  DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  assignment   Assignment          @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student      User                @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  files        SubmissionFile[]
+  reviewFiles  ReviewFile[]
+  feedback     SubmissionFeedback?
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+  @@index([status])
+}
+
+/// A file the reviewer attached to the check (screenshot with marks, corrected file, …).
+/// Kept per submission, so it survives a return-for-rework round.
+model ReviewFile {
+  id           String     @id @default(cuid())
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  authorId     String?
+  objectKey    String
+  fileName     String
+  mime         String
+  sizeBytes    Int
+  createdAt    DateTime   @default(now())
+
+  @@index([submissionId])
+}
+
+model SubmissionFile {
+  id           String     @id @default(cuid())
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  objectKey    String
+  fileName     String
+  mime         String
+  sizeBytes    Int
+  createdAt    DateTime   @default(now())
+
+  @@index([submissionId])
+}
+
+model SubmissionFeedback {
+  id             String     @id @default(cuid())
+  submissionId   String     @unique
+  reviewerId     String?
+  grade          Int
+  criteriaScores Json       @default("[]")
+  comments       Json       @default("[]")
+  reviewedAt     DateTime   @default(now())
+  submission     Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  reviewer       User?      @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([reviewerId])
+}
+
+enum AchievementTrigger {
+  MANUAL // выдаётся вручную админом/учителем
+  LESSONS_COMPLETED
+  COURSES_COMPLETED
+  ASSIGNMENTS_SUBMITTED
+  PERFECT_SCORES
+  PROJECTS_UPLOADED
+  STREAK_DAYS
+  LEVEL_REACHED
+  COINS_EARNED
+}
+
+model Project {
+  id                String           @id @default(cuid())
+  studentId         String
+  title             String
+  description       String?
+  fileKey           String? // bucket projects
+  fileName          String?
+  linkUrl           String?
+  // Вид планеты проекта (выбирает ученик): тип из открытых ему + любые цвета. null = по id.
+  planetType        String?
+  colorFrom         String?
+  colorTo           String?
+  // Витрина на сайте: родитель даёт согласие → методист модерирует → проект на лендинге.
+  showcase          ModerationStatus @default(NONE)
+  showcaseConsentAt DateTime? // когда родитель согласился показать проект на сайте
+  showcaseNote      String? // комментарий модератора при отклонении
+  createdAt         DateTime         @default(now())
+  student           User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([showcase])
+}
+
+enum ModerationStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Отзыв родителя о школе; на сайт — только после одобрения менеджером.
+model Review {
+  id            String           @id @default(cuid())
+  parentId      String
+  studentId     String
+  authorName    String // как подписать на сайте («Ольга, мама Димы»)
+  text          String
+  rating        Int? // 1..5
+  status        ModerationStatus @default(PENDING)
+  moderatedById String?
+  moderatedAt   DateTime?
+  createdAt     DateTime         @default(now())
+
+  @@index([status, createdAt])
+  @@index([parentId])
+}
+
+// Открытый учеником вид планеты (бесплатные виды не пишутся — они открыты всем).
+model UserPlanetSkin {
+  id        String   @id @default(cuid())
+  userId    String
+  skin      String // ключ из config/planetSkins.ts
+  source    String // SHOP | ACHIEVEMENT | GRANT
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skin])
+}
+
+enum BookingKind {
+  TRIAL // пробное — один слот
+  REGULAR // постоянное — каждую неделю
+  ONCE // разовое — перенесённое занятие на конкретную дату
+}
+
+enum RescheduleStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+}
+
+// Рабочее время учителя — еженедельная сетка доступности.
+model TeacherSlot {
+  id        String @id @default(cuid())
+  teacherId String
+  weekday   Int // 0=Пн .. 6=Вс
+  startMin  Int // минуты от 00:00
+  endMin    Int
+  teacher   User   @relation("TeacherSlots", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId])
+}
+
+// Занятие. REGULAR — по weekday (повтор каждую неделю), TRIAL — на конкретную date.
+model ClassBooking {
+  id                 String              @id @default(cuid())
+  teacherId          String
+  studentId          String
+  courseId           String
+  kind               BookingKind         @default(REGULAR)
+  weekday            Int? // REGULAR: 0..6
+  date               DateTime?           @db.Date // TRIAL: конкретная дата
+  startMin           Int
+  durationMin        Int                 @default(60)
+  seriesId           String? // группирует REGULAR-слоты одного занятия (несколько раз в неделю)
+  trialOutcome       TrialOutcome? // только для TRIAL: исход (PENDING/ATTENDED/MISSED)
+  trialFeedback      String? // обратная связь преподавателя по пробному
+  skipDates          DateTime[]          @default([]) @db.Date // REGULAR: даты, в которые занятия нет (перенесено на разовое ONCE)
+  movedFromId        String? // ONCE: постоянное занятие, с которого перенесли
+  createdById        String?
+  createdAt          DateTime            @default(now())
+  teacher            User                @relation("TeacherBookings", fields: [teacherId], references: [id], onDelete: Cascade)
+  student            User                @relation("StudentBookings", fields: [studentId], references: [id], onDelete: Cascade)
+  course             Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  rescheduleRequests RescheduleRequest[]
+
+  @@index([teacherId])
+  @@index([studentId])
+  @@index([seriesId])
+}
+
+// Просьба родителя перенести одно занятие: родитель выбирает свободное окно преподавателя,
+// преподаватель или менеджер подтверждает.
+model RescheduleRequest {
+  id            String           @id @default(cuid())
+  bookingId     String
+  studentId     String
+  teacherId     String
+  requestedById String
+  fromDate      DateTime         @db.Date // какое занятие переносим (дата)
+  toDate        DateTime         @db.Date
+  toStartMin    Int
+  note          String?
+  status        RescheduleStatus @default(PENDING)
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime         @default(now())
+  booking       ClassBooking     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, status])
+  @@index([studentId])
+}
+
+// ── CRM: пакеты занятий, платежи, посещаемость ──
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  ONLINE
+  OTHER
+}
+
+enum AttendanceStatus {
+  ATTENDED // проведено
+  MISSED // пропуск
+  CANCELLED // отменено
+}
+
+// Купленный блок занятий ученика (по курсу). remaining = totalLessons - usedLessons.
+model LessonPackage {
+  id            String       @id @default(cuid())
+  studentId     String
+  courseId      String?
+  totalLessons  Int
+  usedLessons   Int          @default(0)
+  pricePaid     Int          @default(0) // сумма за пакет, ₽
+  note          String?
+  lowNotifiedAt DateTime? // когда предупредили «пакет заканчивается» (≤2 занятий) — шлём один раз
+  createdById   String? // менеджер, оформивший пакет
+  createdAt     DateTime     @default(now())
+  student       User         @relation("StudentPackages", fields: [studentId], references: [id], onDelete: Cascade)
+  course        Course?      @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  payments      Payment[]
+  attendance    Attendance[]
+
+  @@index([studentId])
+}
+
+// Платёж от клиента (ручной учёт). Покупка пакета авто-создаёт платёж.
+model Payment {
+  id          String         @id @default(cuid())
+  studentId   String
+  amount      Int // ₽
+  method      PaymentMethod  @default(CASH)
+  purpose     String? // «Пакет 8 занятий» / «Пополнение»
+  packageId   String?
+  createdById String?
+  createdAt   DateTime       @default(now())
+  student     User           @relation("StudentPayments", fields: [studentId], references: [id], onDelete: Cascade)
+  package     LessonPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
+  @@index([createdAt]) // revenue-by-month aggregation windows
+}
+
+// Посещаемость: факт проведения/пропуска занятия. ATTENDED против пакета списывает занятие.
+model Attendance {
+  id          String           @id @default(cuid())
+  studentId   String
+  courseId    String?
+  date        DateTime         @db.Date
+  status      AttendanceStatus @default(ATTENDED)
+  packageId   String?
+  note        String?
+  createdById String?
+  bookingId   String? // отмечено из расписания (учитель «одним кликом») — одна отметка на занятие в день
+  createdAt   DateTime         @default(now())
+  student     User             @relation("StudentAttendance", fields: [studentId], references: [id], onDelete: Cascade)
+  course      Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  package     LessonPackage?   @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@unique([bookingId, date])
+  @@index([studentId, date])
+}
+
+enum MessageChannel {
+  EMAIL
+  TELEGRAM
+  SMS
+  CALL // лог звонка
+  NOTE // ручная отметка
+}
+
+// Журнал коммуникаций с клиентом (CRM). delivered=true если письмо реально отправлено через SMTP.
+model ClientMessage {
+  id          String         @id @default(cuid())
+  studentId   String
+  channel     MessageChannel @default(EMAIL)
+  subject     String?
+  body        String         @db.Text
+  toAddress   String? // email/телефон получателя
+  delivered   Boolean        @default(false)
+  createdById String?
+  createdAt   DateTime       @default(now())
+  student     User           @relation("StudentMessages", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+}
+
+model Achievement {
+  id          String             @id @default(cuid())
+  code        String             @unique
+  name        String
+  description String?
+  icon        String? // эмодзи для карточки
+  iconKey     String? // (опц.) загруженная иконка
+  triggerType AchievementTrigger @default(MANUAL)
+  threshold   Int                @default(1) // сколько раз для авто-выдачи
+  coinsReward Int                @default(0)
+  planetSkin  String? // награда — вид планеты (открывается ученику вместе с достижением)
+  active      Boolean            @default(true)
+  order       Int                @default(0)
+  createdAt   DateTime           @default(now())
+  users       UserAchievement[]
+
+  @@index([active, triggerType])
+}
+
+model UserAchievement {
+  id            String      @id @default(cuid())
+  userId        String
+  achievementId String
+  createdAt     DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([achievementId])
+}
+
+model UserActivity {
+  id           String   @id @default(cuid())
+  userId       String
+  activityDate DateTime @db.Date
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, activityDate])
+  @@index([userId, activityDate])
+}
+
+model LandingSection {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  content   Json
+  visible   Boolean  @default(true)
+  order     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@index([visible, order])
+}
+
+model Lead {
+  id         String     @id @default(cuid())
+  name       String
+  phone      String?
+  email      String?
+  childName  String?
+  childAge   Int?
+  message    String?
+  courseSlug String?
+  source     String? // откуда пришёл лид (форма/UTM/реферал)
+  consentAt  DateTime? // когда дано согласие на обработку ПДн (чекбокс формы, 152-ФЗ)
+  status     LeadStatus @default(NEW)
+  read       Boolean    @default(false)
+  studentId  String? // созданный при конверсии ученик
+  parentId   String? // созданный при конверсии родитель
+  ownerId    String? // менеджер, ведущий лид
+  owner      User?      @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  notes      LeadNote[]
+  tasks      LeadTask[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @default(now()) @updatedAt
+
+  @@index([status, createdAt])
+  @@index([read, createdAt])
+  @@index([ownerId])
+}
+
+model LeadNote {
+  id         String   @id @default(cuid())
+  leadId     String
+  authorId   String?
+  authorName String
+  text       String
+  createdAt  DateTime @default(now())
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+}
+
+model LeadTask {
+  id        String    @id @default(cuid())
+  leadId    String
+  title     String
+  dueAt     DateTime?
+  done      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  lead      Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+}
+
+// ── In-app notifications ──
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // homework_graded | submission_new | achievement | lead_new | shop_redeemed | ...
+  title     String
+  body      String?
+  link      String? // in-app route to open on click
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+}
+
+// ── Coin shop ──
+model ShopItem {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  icon        String? // эмодзи
+  cost        Int // в монетах
+  stock       Int? // null = безлимит
+  planetSkin  String? // товар — вид планеты: открывается сразу, без выдачи админом
+  active      Boolean      @default(true)
+  order       Int          @default(0)
+  createdAt   DateTime     @default(now())
+  redemptions Redemption[]
+
+  @@index([active, order])
+}
+
+enum RedemptionStatus {
+  PENDING // ждёт выдачи
+  FULFILLED // выдано
+  CANCELLED // отменено (монеты возвращены)
+}
+
+model Redemption {
+  id        String           @id @default(cuid())
+  userId    String
+  itemId    String?
+  itemName  String // снимок названия на момент покупки
+  cost      Int
+  status    RedemptionStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item      ShopItem?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+}
+
+// Telegram-бот: привязка чата к аккаунту (родитель/ученик) и выбранные темы рассылки.
+model TelegramLink {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  chatId    String // id чата Telegram (строкой: может не влезть в Int)
+  username  String?
+  topics    String[] @default([]) // config/telegram.ts: reminders, homework, achievements, report, payments
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([chatId])
+}
+
+// Одноразовый код из кабинета для /start <code> (живёт 15 минут).
+model TelegramConnectCode {
+  code      String   @id
+  userId    String
+  topics    String[] @default([])
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Журнал автоматических рассылок (напоминания, отчёты, «пропал») — ключ не даёт отправить дважды.
+model ReminderLog {
+  key       String   @id
+  createdAt DateTime @default(now())
+}
+
+/// Периодический опрос ученика/родителя об удобстве платформы (не отзыв о школе — тот в Review).
+model PlatformFeedback {
+  id        String   @id @default(cuid())
+  userId    String
+  role      Role
+  rating    Int // 1..5
+  liked     String[] @default([]) // ключи из config/platformFeedback.ts — что удобно
+  pain      String?  @db.Text // что неудобно или чего не хватает
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/// Сессии, завершённые кнопкой «Выйти» (jti из JWT) — до истечения токена; чистятся при выходе.
+model RevokedSession {
+  jti       String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

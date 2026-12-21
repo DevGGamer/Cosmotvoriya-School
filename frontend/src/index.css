@@ -1,0 +1,240 @@
+/* Fonts are self-hosted (@fontsource, imported in main.tsx): no visitor IPs go to Google (152-ФЗ). */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Cabinet readability (UX audit): text-sm = 16px, text-xs = 14px. Set on <html> by
+   DashboardLayout so dialogs and popovers rendered in portals get it too. `.dense` opts a
+   block (the week calendar grid) back into the compact defaults. */
+html.cabinet {
+  --fs-xs: 0.875rem;
+  --lh-xs: 1.25rem;
+  --fs-sm: 1rem;
+  --lh-sm: 1.5rem;
+}
+html.cabinet .dense {
+  --fs-xs: 0.75rem;
+  --lh-xs: 1rem;
+  --fs-sm: 0.875rem;
+  --lh-sm: 1.25rem;
+}
+
+/*
+  Космотвория design system — dark cosmic + pixel. Single (dark) theme.
+  Pixel font (Press Start 2P) is Latin/digits only — logo, numbers, accents;
+  Cyrillic text uses Nunito / Space Grotesk.
+*/
+
+@layer base {
+  :root {
+    --background: 248 48% 7%;
+    --foreground: 250 40% 96%;
+
+    --card: 247 42% 12%;
+    --card-foreground: 250 40% 96%;
+
+    --popover: 247 46% 10%;
+    --popover-foreground: 250 40% 96%;
+
+    --primary: 258 92% 68%;
+    --primary-foreground: 0 0% 100%;
+    /* Darker primary for solid buttons: white text on it passes WCAG AA (≈5.6:1); --primary alone is ≈3.9:1. */
+    --primary-strong: 258 70% 55%;
+
+    --secondary: 190 95% 55%;
+    --secondary-foreground: 248 48% 7%;
+
+    --muted: 247 28% 18%;
+    --muted-foreground: 250 22% 70%;
+
+    --accent: 322 90% 66%;
+    --accent-foreground: 0 0% 100%;
+
+    --success: 150 70% 48%;
+    --warning: 42 100% 60%;
+
+    --destructive: 0 84% 62%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 250 34% 24%;
+    --input: 250 34% 20%;
+    --ring: 258 92% 68%;
+
+    --radius: 0.85rem;
+
+    --sidebar: 249 46% 9%;
+
+    --cosmic-lavender: 270 100% 85%;
+    --cosmic-purple: 258 92% 68%;
+    --cosmic-blue: 190 95% 55%;
+    --cosmic-pink: 322 90% 66%;
+    --space-dark: 248 48% 7%;
+    --space-card: 247 42% 12%;
+    --light-blue: 199 100% 70%;
+    --star: 250 60% 96%;
+
+    --gradient-cosmic: linear-gradient(135deg, hsl(258 92% 68%) 0%, hsl(190 95% 55%) 100%);
+    --gradient-aurora: linear-gradient(120deg, hsl(258 92% 68%) 0%, hsl(322 90% 66%) 45%, hsl(190 95% 55%) 100%);
+    --gradient-hero: radial-gradient(ellipse 120% 80% at 50% -10%, hsl(258 60% 20%) 0%, hsl(248 48% 7%) 55%);
+    --gradient-card: linear-gradient(145deg, hsl(247 42% 15%) 0%, hsl(247 46% 10%) 100%);
+    --gradient-glow: radial-gradient(ellipse at center, hsl(258 92% 68% / 0.32) 0%, transparent 70%);
+
+    --shadow-glow-sm: 0 0 20px hsl(258 92% 68% / 0.32);
+    --shadow-glow-md: 0 0 40px hsl(258 92% 68% / 0.42);
+    --shadow-card: 0 10px 40px hsl(248 60% 3% / 0.55);
+    --pixel-shadow: 250 45% 4%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-family: 'Nunito', sans-serif;
+    background-image: radial-gradient(hsl(var(--foreground) / 0.035) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.35);
+    color: hsl(var(--foreground));
+  }
+
+  /* Themed scrollbar */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--primary) / 0.35);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: hsl(var(--primary) / 0.55); background-clip: content-box; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .font-pixel {
+    font-family: 'Press Start 2P', monospace;
+    letter-spacing: 0.02em;
+    line-height: 1.45;
+  }
+
+  .gradient-text {
+    background: var(--gradient-aurora);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .cosmic-glow {
+    box-shadow: var(--shadow-glow-sm);
+    transition: box-shadow 0.3s ease;
+  }
+  .cosmic-glow:hover { box-shadow: var(--shadow-glow-md); }
+
+  .glass-card {
+    background: hsl(var(--card) / 0.6);
+    backdrop-filter: blur(14px);
+    border: 1px solid hsl(var(--border) / 0.6);
+  }
+
+  /* Stronger glass for the sidebar / panels */
+  .glass-panel {
+    background: hsl(var(--sidebar) / 0.85);
+    backdrop-filter: blur(18px);
+    border: 1px solid hsl(var(--border) / 0.5);
+  }
+
+  /* Subtle top sheen for stat tiles */
+  .tile-sheen {
+    position: relative;
+    overflow: hidden;
+  }
+  .tile-sheen::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 40%;
+    background: linear-gradient(180deg, hsl(var(--foreground) / 0.06), transparent);
+    pointer-events: none;
+  }
+
+  /* ── Pixel / 8-bit affordances ── */
+  .pixel-shadow { box-shadow: 4px 4px 0 0 hsl(var(--pixel-shadow)); }
+  .pixel-shadow-primary { box-shadow: 4px 4px 0 0 hsl(var(--primary)); }
+  .pixel-corners {
+    clip-path: polygon(
+      0 6px, 6px 6px, 6px 0,
+      calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px,
+      100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%,
+      6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px)
+    );
+  }
+  .pixelated { image-rendering: pixelated; }
+  /* Dashed trail between locations on the course map. */
+  .trail-dash {
+    background: repeating-linear-gradient(to bottom, hsl(var(--primary) / 0.5) 0 8px, transparent 8px 14px);
+    border-radius: 9999px;
+  }
+
+  /* Stars — pixel squares (used by StarField) */
+  .star {
+    position: absolute;
+    background: hsl(var(--star));
+    image-rendering: pixelated;
+    animation: twinkle 3s steps(2) infinite;
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.25; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.4); }
+  }
+
+  .floating { animation: floating 6s ease-in-out infinite; }
+  @keyframes floating {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-18px); }
+  }
+
+  .pulse-glow { animation: pulse-glow 2.4s ease-in-out infinite; }
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 20px hsl(var(--primary) / 0.4); }
+    50% { box-shadow: 0 0 42px hsl(var(--primary) / 0.65); }
+  }
+}
+
+/* Legal documents (/privacy, /consent, /offer): plain readable prose. */
+.legal h2 { @apply font-heading text-xl font-bold text-foreground pt-6; }
+.legal ul { @apply list-disc pl-6 space-y-1.5; }
+.legal a { @apply text-primary underline underline-offset-2 hover:text-primary/80; }
+.legal p, .legal li { @apply text-foreground/90; }
+
+/* Week schedule: a narrow lesson tile (phone-ish columns) shows only the start time. */
+.lesson-tile {
+  container-type: inline-size;
+}
+@container (max-width: 112px) {
+  .lesson-tile .tile-end {
+    display: none;
+  }
+}

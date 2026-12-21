@@ -1,0 +1,108 @@
+# Processed at container start by the official nginx image (envsubst on
+# /etc/nginx/templates/*.template → /etc/nginx/conf.d/). Only variables that are DEFINED
+# in the environment are substituted, so nginx's own $variables stay intact.
+#   FILES_ORIGIN  origin of presigned MinIO URLs (CSP img-src/media-src)
+#                 local: http://localhost:4000   prod: https://files.<domain>
+#   REAL_IP_FROM  CIDR allowed to set the client IP via X-Forwarded-For
+#                 local: 127.0.0.1/32 (nobody)   prod: the Caddy network subnet
+server {
+    listen 80;
+    server_name _;
+    server_tokens off;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # ── Real client IP ─────────────────────────────────────────────────────────
+    # In production Caddy terminates TLS and sets X-Forwarded-For to the client IP.
+    # Only requests coming from REAL_IP_FROM may do that; from anywhere else the header
+    # is ignored. After this, $remote_addr is the real client IP.
+    set_real_ip_from ${REAL_IP_FROM};
+    real_ip_header   X-Forwarded-For;
+    real_ip_recursive off;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_vary on;
+    gzip_types text/css application/javascript application/json image/svg+xml text/plain application/manifest+json;
+
+    # Default for everything not under /api/ (static files); /api/ sets its own below.
+    client_max_body_size 1m;
+
+    # ── API: same origin as the SPA (no CORS, first-party cookies); the backend's
+    #    port 8000 is not published to the internet.
+    # Docker's embedded DNS. A variable in proxy_pass makes nginx re-resolve "backend" at
+    # request time; a literal host is resolved once at startup, and after the backend
+    # container is recreated (new IP) every request would end in 502/504.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $backend_upstream http://backend:8000;
+
+    # Big uploads: lesson video (backend MAX_VIDEO_MB, 1024) and assignment materials
+    # (MAX_MATERIAL_MB, 500 — a .unitypackage), a student's work (up to 10 files of
+    # MAX_SUBMISSION_MB, 200) + multipart overhead. Streamed to the API instead of being
+    # buffered by nginx first. Regex location wins over /api/.
+    location ~ ^/api/(lessons/[^/]+/video|assignments/[^/]+/(files|submit))$ {
+        proxy_pass $backend_upstream;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        # OVERWRITE, never append (see /api/ below).
+        proxy_set_header X-Forwarded-For   $remote_addr;
+
+        client_max_body_size    1100m;
+        proxy_request_buffering off;
+        proxy_connect_timeout   10s;
+        proxy_read_timeout      300s;
+        proxy_send_timeout      300s;
+        send_timeout            300s;
+        client_body_timeout     300s;
+    }
+
+    location /api/ {
+        proxy_pass $backend_upstream;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        # OVERWRITE, never append: $remote_addr is already the real client IP (realip
+        # above, trusted only from REAL_IP_FROM), any client-supplied X-Forwarded-For is
+        # dropped, so the backend (TRUST_PROXY=1) sees exactly one trustworthy address and
+        # rate limits can't be dodged.
+        proxy_set_header X-Forwarded-For   $remote_addr;
+
+        # Files of homework/projects/avatars (largest: MAX_DOC_MB=20 + multipart overhead).
+        client_max_body_size  25m;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout    60s;
+        proxy_send_timeout    60s;
+    }
+
+    # Hashed build output: cache for a year.
+    location /assets/ {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # The SPA shell must always be revalidated, otherwise a deploy is not picked up.
+    location = /index.html {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    location / {
+        include /etc/nginx/conf.d/security-headers.inc;
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+# X-Forwarded-Proto for the backend: keep the value Caddy sent (https) when the request
+# came through the trusted proxy, otherwise use nginx's own scheme.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}

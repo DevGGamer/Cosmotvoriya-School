@@ -1,0 +1,11 @@
+# Security headers for the SPA. Rendered by the nginx image's envsubst into
+# /etc/nginx/conf.d/security-headers.inc (not *.conf, so it is NOT auto-included) and
+# included in every SPA location: add_header is not inherited by a location that defines
+# its own add_header, so each such location includes this file again.
+# /api/ responses are left alone: the backend sets its own headers (helmet).
+# HSTS is added by Caddy in production, not here (local demo runs on plain http).
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${FILES_ORIGIN}; media-src 'self' blob: ${FILES_ORIGIN}; font-src 'self' data:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
