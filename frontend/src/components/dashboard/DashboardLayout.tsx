@@ -225,10 +225,12 @@ const DashboardLayout = ({ children, title, showBack = false }: DashboardLayoutP
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="relative w-72 glass-panel h-full animate-fade-in-left">
+          <aside className="relative w-72 glass-panel h-full pb-[env(safe-area-inset-bottom)] animate-fade-in-left">
+            {/* 40px target centred on the 64px logo row (top 12 + 20 = 32). */}
             <button
-              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
+              className="absolute top-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/40 hover:text-foreground"
               onClick={() => setMobileOpen(false)}
+              aria-label="Закрыть меню"
             >
               <X className="w-5 h-5" />
             </button>

@@ -47,7 +47,7 @@ const ReviewSubmissions = () => {
   return (
     <DashboardLayout title="Проверка заданий">
       <div className="max-w-3xl mx-auto space-y-4">
-        <div className="inline-flex rounded-xl border border-border/60 bg-card/40 p-1" role="tablist">
+        <div className="flex w-full rounded-xl border border-border/60 bg-card/40 p-1 sm:inline-flex sm:w-auto" role="tablist">
           {(
             [
               ["pending", `Ждут проверки · ${pending.length}`],
@@ -59,7 +59,7 @@ const ReviewSubmissions = () => {
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors sm:flex-none sm:px-4 ${
                 tab === key ? "bg-primary-strong text-primary-foreground" : "text-muted-foreground hover:text-foreground"
               }`}
             >

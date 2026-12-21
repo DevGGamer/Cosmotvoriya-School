@@ -63,7 +63,8 @@ const ChildReviewCard = ({ childId, childName }: { childId: string; childName: s
         ))}
         {!open ? (
           <div className="flex flex-wrap items-center gap-3">
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+            {/* min width: on phones the button drops below instead of squeezing the text. */}
+            <p className="min-w-[14rem] flex-1 text-sm text-muted-foreground">
               Расскажите, как {childName} учится, — отзыв поможет другим родителям выбрать школу.
             </p>
             <Button variant="outline" size="sm" disabled={pending} onClick={() => setOpen(true)}>

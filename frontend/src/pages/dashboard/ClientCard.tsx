@@ -290,8 +290,9 @@ const ClientCard = () => {
                         <span className="font-display font-bold text-foreground leading-tight">{fmtTime(l.startMin)}</span>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-foreground truncate">{l.courseTitle}</span>
+                        <div className="flex flex-wrap items-center gap-x-1.5">
+                          {/* Wraps instead of cutting to «Python: п…» on phones. */}
+                          <span className="line-clamp-2 break-words font-medium leading-snug text-foreground">{l.courseTitle}</span>
                           {l.kind === "TRIAL" && (
                             <Badge variant="outline" className="text-xs px-1.5 py-0 border-amber-400/50 text-amber-400">
                               пробное

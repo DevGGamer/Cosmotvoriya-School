@@ -28,7 +28,7 @@ const Footer = () => {
   const requisites = [name, inn && `ИНН ${inn}`, ogrn && `ОГРН ${ogrn}`].filter(Boolean).join(' · ');
 
   return (
-    <footer className="relative mt-8 border-t border-border/60 bg-[hsl(248_45%_6%)] pt-10 md:pt-14 pb-24 md:pb-10">
+    <footer className="relative mt-8 border-t border-border/60 bg-[hsl(248_45%_6%)] pt-10 md:pt-14 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10">
       <div className="container mx-auto px-4">
         <div className={`grid grid-cols-2 gap-x-6 gap-y-8 md:gap-10 ${hasContacts ? 'lg:grid-cols-[1.3fr_1fr_1fr_1fr]' : 'lg:grid-cols-[1.4fr_1fr_1fr]'}`}>
           {/* Brand */}

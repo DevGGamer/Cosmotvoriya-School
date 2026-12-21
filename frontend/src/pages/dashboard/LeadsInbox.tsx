@@ -75,10 +75,13 @@ const LeadsPipeline = () => {
   const [mineOnly, setMineOnly] = useState(false);
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  // Board (kanban) or a list sorted by the nearest task; remembered per browser.
-  const [view, setView] = useState<"board" | "list">(() =>
-    localStorage.getItem("leads.view") === "list" ? "list" : "board",
-  );
+  // Board (kanban) or a list sorted by the nearest task; remembered per browser. With no saved
+  // choice a phone starts on the list: the board there shows one column at a time.
+  const [view, setView] = useState<"board" | "list">(() => {
+    const saved = localStorage.getItem("leads.view");
+    if (saved === "list" || saved === "board") return saved;
+    return window.matchMedia("(max-width: 767px)").matches ? "list" : "board";
+  });
   const switchView = (v: "board" | "list") => {
     setView(v);
     localStorage.setItem("leads.view", v);

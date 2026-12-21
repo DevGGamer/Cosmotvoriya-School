@@ -46,7 +46,7 @@ const Section = ({ title, hint, action, children }: { title: string; hint?: stri
   <Card variant="glass">
     <CardContent className="space-y-4 p-5 sm:p-6">
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[14rem] flex-1">
           <h2 className="font-heading text-lg font-bold text-foreground">{title}</h2>
           {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
         </div>
@@ -543,9 +543,9 @@ const CourseBuilder = () => {
 
         {/* ── One save for the course fields; the program saves itself ── */}
         {dirty && (
-          <div className="sticky bottom-4 z-30">
+          <div className="sticky bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30">
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/50 bg-card/95 px-4 py-3 shadow-2xl backdrop-blur">
-              <span className="min-w-0 flex-1 font-medium text-foreground">Есть несохранённые изменения</span>
+              <span className="min-w-[12rem] flex-1 font-medium text-foreground">Есть несохранённые изменения</span>
               <Button variant="ghost" onClick={discard} disabled={saving}>
                 <Undo2 className="mr-2 h-4 w-4" /> Отменить
               </Button>

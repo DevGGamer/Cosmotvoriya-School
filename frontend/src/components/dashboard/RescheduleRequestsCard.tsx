@@ -42,7 +42,7 @@ const RescheduleRequestsCard = ({ showTeacher = false }: { showTeacher?: boolean
         </p>
         {items.map((r) => (
           <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border/50 bg-card/40 p-3">
-            <div className="min-w-0 flex-1 text-sm">
+            <div className="min-w-[14rem] flex-1 text-sm">
               <p className="font-medium text-foreground">
                 {r.student.name} · {r.course}
                 {showTeacher ? <span className="font-normal text-muted-foreground"> · {r.teacher}</span> : null}

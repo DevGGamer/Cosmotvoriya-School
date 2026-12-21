@@ -185,8 +185,8 @@ const MessagesPanel = ({ clientId, clientName }: { clientId: string; clientName:
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
               {channel === "EMAIL"
                 ? "Отправится на email ученика/родителя (если настроен SMTP), иначе сохранится в истории."
                 : "Сохранится в журнале коммуникаций."}

@@ -40,7 +40,9 @@ const MobileCta = ({ go }: { go: (href: string) => void }) => {
 
   return (
     <div
-      className={`md:hidden fixed inset-x-0 bottom-0 z-40 p-3 bg-background/95 border-t border-border backdrop-blur transition-transform duration-300 ${
+      // Safe-area padding keeps the button above the phone's home bar / navigation buttons
+      // (with viewport-fit=cover in index.html the page reaches the screen edge).
+      className={`md:hidden fixed inset-x-0 bottom-0 z-40 px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-background/95 border-t border-border backdrop-blur transition-transform duration-300 ${
         show ? 'translate-y-0' : 'translate-y-full'
       }`}
       aria-hidden={!show}

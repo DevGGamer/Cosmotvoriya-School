@@ -281,7 +281,7 @@ const Profile = () => {
               type="submit"
               variant="cosmic"
               size="lg"
-              className="flex-1"
+              className="sm:flex-1"
               disabled={isLoading}
             >
               {isLoading ? (

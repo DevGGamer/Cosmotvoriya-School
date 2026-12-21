@@ -116,7 +116,7 @@ const EditDialog = ({
             Изменить
           </Button>
         ) : (
-          <Button variant="cosmic">
+          <Button variant="cosmic" className="w-full sm:w-auto">
             <Plus className="w-4 h-4 mr-2" /> Создать достижение
           </Button>
         )}
@@ -181,10 +181,10 @@ const EditDialog = ({
                 onChange={(e) => setForm({ ...form, coinsReward: Number(e.target.value) })}
               />
             </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Награда: вид планеты, звезда или фон</label>
-              <RewardPicker value={form.planetSkin ?? ""} onChange={(v) => setForm({ ...form, planetSkin: v })} />
-            </div>
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <label className="text-sm font-medium">Награда: вид планеты, звезда или фон</label>
+            <RewardPicker value={form.planetSkin ?? ""} onChange={(v) => setForm({ ...form, planetSkin: v })} />
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -318,8 +318,8 @@ const AchievementsAdmin = () => {
   return (
     <DashboardLayout title="Достижения">
       <div className="max-w-3xl mx-auto space-y-4">
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <p className="text-sm text-muted-foreground sm:flex-1">
             Достижения выдаются автоматически по действию ученика — выберите триггер и порог.
           </p>
           <EditDialog onSaved={load} />
@@ -339,37 +339,41 @@ const AchievementsAdmin = () => {
         ) : (
           sorted.map((a) => (
             <Card key={a.id} variant="glass" className={a.active ? "" : "opacity-60"}>
-              <CardContent className="p-4 flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/30 to-secondary/30 flex items-center justify-center text-2xl shrink-0">
-                  {a.icon || "🏅"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-foreground">{a.name}</span>
-                    {!a.active && <Badge variant="secondary">скрыто</Badge>}
+              {/* Phones: the actions get their own row under the text, which otherwise was
+                  squeezed to a word per line. */}
+              <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+                <div className="flex min-w-0 flex-1 items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/30 to-secondary/30 flex items-center justify-center text-2xl shrink-0">
+                    {a.icon || "🏅"}
                   </div>
-                  {a.description && <p className="text-sm text-muted-foreground truncate">{a.description}</p>}
-                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
-                    <span className="text-primary font-medium">{triggerSummary(a.triggerType, a.threshold)}</span>
-                    {a.coinsReward > 0 && (
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-foreground">{a.name}</span>
+                      {!a.active && <Badge variant="secondary">скрыто</Badge>}
+                    </div>
+                    {a.description && <p className="text-sm text-muted-foreground truncate">{a.description}</p>}
+                    <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                      <span className="text-primary font-medium">{triggerSummary(a.triggerType, a.threshold)}</span>
+                      {a.coinsReward > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                          <Coins className="w-3 h-3 text-yellow-400" />+{a.coinsReward}
+                        </span>
+                      )}
+                      {a.planetSkin && <span>🪐 {PLANET_SKIN_LABEL[a.planetSkin] ?? a.planetSkin}</span>}
                       <span className="inline-flex items-center gap-1">
-                        <Coins className="w-3 h-3 text-yellow-400" />+{a.coinsReward}
+                        <Users className="w-3 h-3" />
+                        {a.earnedCount}
                       </span>
-                    )}
-                    {a.planetSkin && <span>🪐 {PLANET_SKIN_LABEL[a.planetSkin] ?? a.planetSkin}</span>}
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="w-3 h-3" />
-                      {a.earnedCount}
-                    </span>
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="-mx-1 flex items-center gap-1 border-t border-border/40 pt-2 sm:mx-0 sm:shrink-0 sm:border-0 sm:pt-0">
                   <Button variant="ghost" size="sm" onClick={() => toggleActive(a)}>
                     {a.active ? "Скрыть" : "Вкл."}
                   </Button>
                   <GrantDialog achievement={a} students={users} onDone={load} />
                   <EditDialog existing={a} onSaved={load} />
-                  <Button variant="ghost" size="icon" className="text-destructive" onClick={() => remove(a)}>
+                  <Button variant="ghost" size="icon" className="ml-auto text-destructive sm:ml-0" onClick={() => remove(a)} aria-label="Удалить">
                     <Trash2 className="w-4 h-4" />
                   </Button>
                 </div>

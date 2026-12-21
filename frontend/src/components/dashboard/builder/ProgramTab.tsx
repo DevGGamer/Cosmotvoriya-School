@@ -489,19 +489,22 @@ const StepCard = ({
       >
         <Icon className="h-5 w-5" />
       </span>
+      {/* The status sits next to the title (under it on phones), so the hint keeps the full width. */}
       <div className="min-w-0 flex-1">
-        <h3 className="font-semibold text-foreground">
-          {n}. {title}
-        </h3>
-        <p className="text-sm text-muted-foreground">{hint}</p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="font-semibold text-foreground">
+            {n}. {title}
+          </h3>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-sm ${
+              done ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-400/10 text-amber-300"
+            }`}
+          >
+            {status}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
       </div>
-      <span
-        className={`rounded-full px-2.5 py-0.5 text-sm ${
-          done ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-400/10 text-amber-300"
-        }`}
-      >
-        {status}
-      </span>
     </div>
     <div className="mt-4 space-y-3">{children}</div>
   </div>

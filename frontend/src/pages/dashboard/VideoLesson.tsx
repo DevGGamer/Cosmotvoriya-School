@@ -173,6 +173,7 @@ const Stepper = ({
             onClick={() => onPick(i)}
             aria-current={active ? "step" : undefined}
             className="flex items-center gap-2 rounded-full pr-2 group"
+            aria-label={s.label}
           >
             <span
               className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center font-bold border-2 transition-colors ${
@@ -185,7 +186,8 @@ const Stepper = ({
             >
               {done && !active ? <Check className="w-4 h-4" /> : i + 1}
             </span>
-            <span className={`font-medium ${active ? "text-foreground" : "text-muted-foreground"}`}>{s.label}</span>
+            {/* Phones: three labels don't fit in a row; only the current step keeps its name. */}
+            <span className={`font-medium ${active ? "text-foreground" : "hidden text-muted-foreground sm:inline"}`}>{s.label}</span>
           </button>
           {i < steps.length - 1 && (
             <span className={`flex-1 h-0.5 mx-2 sm:mx-3 rounded-full ${done ? "bg-primary/60" : "bg-border"}`} />
@@ -323,13 +325,13 @@ const VideoLesson = () => {
 
           <div className="flex flex-col sm:flex-row gap-3 mt-6">
             {lesson.nextLessonId ? (
-              <Button variant="cosmic" className="flex-1" onClick={() => goLesson(lesson.nextLessonId)}>
+              <Button variant="cosmic" className="sm:flex-1" onClick={() => goLesson(lesson.nextLessonId)}>
                 Следующая локация <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             ) : (
               <p className="flex-1 font-bold text-green-400 self-center">Планета исследована полностью!</p>
             )}
-            <Button variant="glass" className="flex-1" onClick={goRoadmap}>
+            <Button variant="glass" className="sm:flex-1" onClick={goRoadmap}>
               <Map className="w-4 h-4 mr-2" /> Карта планеты
             </Button>
           </div>
