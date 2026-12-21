@@ -55,8 +55,11 @@ services:
 
   minio:
     # MinIO no longer publishes new community images to Docker Hub; if the server
-    # cannot pull this tag, set MINIO_IMAGE in .env (see docs/deploy/README.md).
+    # cannot pull this tag, set MINIO_IMAGE in .env or load the image onto the server
+    # with `docker load` (see docs/deploy/README.md). `missing` = pull only when the image
+    # is not on the server yet, so a loaded image is used as is.
     image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-09-07T16-13-09Z}
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     security_opt: ["no-new-privileges:true"]
@@ -78,6 +81,7 @@ services:
   # The minio image ships the `mc` client, so no separate minio/mc image is needed.
   minio-init:
     image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-09-07T16-13-09Z}
+    pull_policy: missing
     restart: "no"
     logging: *logging
     entrypoint: ["sh", "/minio-init.sh"]
