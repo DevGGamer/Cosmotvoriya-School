@@ -97,6 +97,8 @@ export const MATRIX: Record<`${Method} ${string}`, Access> = {
   'DELETE /api/lessons/:id': CONTENT,
   'POST /api/lessons/:id/video': CONTENT,
   'GET /api/lessons/:id/videos': CONTENT,
+  'GET /api/lessons/:id/guide': ['ADMIN', 'METHODOLOGIST', 'TEACHER'],
+  'PUT /api/lessons/:id/guide': CONTENT,
 
   // ── assignments / submissions ──
   'GET /api/assignments/:id': 'auth',

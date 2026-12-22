@@ -78,6 +78,32 @@ export const updateLesson = (
   api.put(`/api/lessons/${id}`, data).then((r) => r.data);
 export const deleteLesson = (id: string) => api.delete(`/api/lessons/${id}`).then((r) => r.data);
 
+// ── Teacher's guide of a lesson (Markdown) ──
+export const LESSON_GUIDE_MAX = 200_000;
+export interface LessonGuide {
+  id: string;
+  title: string;
+  courseId: string;
+  courseTitle: string;
+  moduleTitle: string;
+  moduleIndex: number;
+  index: number;
+  total: number;
+  prev: { id: string; title: string } | null;
+  next: { id: string; title: string } | null;
+  storyNote: string | null;
+  teachingNote: string | null;
+  homework: { id: string; title: string; description: string; checkType: "AUTO" | "TEACHER"; maxGrade: number } | null;
+  content: string;
+  updatedAt: string | null;
+}
+export const getLessonGuide = (lessonId: string) =>
+  api.get<LessonGuide>(`/api/lessons/${lessonId}/guide`).then((r) => r.data);
+export const saveLessonGuide = (lessonId: string, content: string) =>
+  api
+    .put<{ content: string; updatedAt: string | null }>(`/api/lessons/${lessonId}/guide`, { content })
+    .then((r) => r.data);
+
 export const uploadLessonVideo = (
   lessonId: string,
   file: File,

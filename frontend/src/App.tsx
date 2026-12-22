@@ -25,6 +25,7 @@ import Schedule from "./pages/dashboard/Schedule";
 import MyProjects from "./pages/dashboard/MyProjects";
 import Profile from "./pages/dashboard/Profile";
 import VideoLesson from "./pages/dashboard/VideoLesson";
+import LessonGuide from "./pages/dashboard/LessonGuide";
 import AssignmentView from "./pages/dashboard/AssignmentView";
 import AssignmentSubmit from "./pages/dashboard/AssignmentSubmit";
 import AssignmentFeedback from "./pages/dashboard/AssignmentFeedback";
@@ -80,6 +81,11 @@ const App = () => (
           <Route path="/dashboard/courses" element={<P><MyCourses /></P>} />
           <Route path="/dashboard/courses/:courseId" element={<P><CurrentCourse /></P>} />
           <Route path="/dashboard/courses/:courseId/lesson/:lessonId" element={<P><VideoLesson /></P>} />
+          <Route path="/dashboard/courses/:courseId/lesson/:lessonId/guide" element={
+            <ProtectedRoute allowedRoles={["teacher", "methodologist", "admin"]}>
+              <LessonGuide />
+            </ProtectedRoute>
+          } />
           <Route path="/dashboard/courses/:courseId/assignment/:assignmentId" element={<P><AssignmentView /></P>} />
           <Route path="/dashboard/courses/:courseId/assignment/:assignmentId/submit" element={<P><AssignmentSubmit /></P>} />
           <Route path="/dashboard/courses/:courseId/assignment/:assignmentId/feedback" element={<P><AssignmentFeedback /></P>} />

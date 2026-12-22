@@ -528,6 +528,12 @@ export async function completeLesson(studentId: string, lessonId: string) {
   return { ok: true, progress, coinsAwarded, awarded };
 }
 
+/** Does this teacher teach the course: has a student on it, or is assigned to it. */
+export async function teachesCourse(teacherId: string, courseId: string): Promise<boolean> {
+  if (await prisma.enrollment.count({ where: { courseId, teacherId } })) return true;
+  return (await prisma.teacherAssignment.count({ where: { courseId, teacherId } })) > 0;
+}
+
 /** Game-map roadmap for a student: modules (regions) + lessons (nodes) with state. */
 export async function getCourseRoadmap(viewerId: string, courseId: string, role = 'STUDENT') {
   // Students see their own progress (enrollment-gated). Privileged roles
@@ -543,10 +549,7 @@ export async function getCourseRoadmap(viewerId: string, courseId: string, role 
     if (!enrollment) throw new ForbiddenError('Вы не записаны на этот курс');
   } else if (role === 'TEACHER') {
     // A teacher previews only courses they teach (not every draft in the school).
-    const teaches =
-      (await prisma.enrollment.count({ where: { courseId, teacherId: viewerId } })) +
-      (await prisma.teacherAssignment.count({ where: { courseId, teacherId: viewerId } }));
-    if (!teaches) throw new ForbiddenError('Это не ваш курс');
+    if (!(await teachesCourse(viewerId, courseId))) throw new ForbiddenError('Это не ваш курс');
   } else if (role === 'PARENT') {
     // A parent previews only their children's courses.
     const child = await prisma.enrollment.count({ where: { courseId, student: { childLinks: { some: { parentId: viewerId } } } } });
@@ -555,6 +558,8 @@ export async function getCourseRoadmap(viewerId: string, courseId: string, role 
     throw new ForbiddenError('Недостаточно прав');
   }
   const isTrial = isStudent && enrollment!.access === 'TRIAL';
+  // Who may open the teacher's guide of a lesson (same roles as GET /lessons/:id/guide).
+  const readsGuides = role === 'TEACHER' || role === 'ADMIN' || role === 'METHODOLOGIST';
   const course = await prisma.course.findFirst({
     where: { id: courseId, ...managerSees(role) },
     // slug seeds the course's pixel planet — the same planet as on the landing.
@@ -565,7 +570,12 @@ export async function getCourseRoadmap(viewerId: string, courseId: string, role 
   const modules = await prisma.module.findMany({
     where: { courseId },
     orderBy: { order: 'asc' },
-    include: { lessons: { orderBy: { order: 'asc' }, include: { assignments: { select: { id: true } } } } },
+    include: {
+      lessons: {
+        orderBy: { order: 'asc' },
+        include: { assignments: { select: { id: true } }, guide: { select: { lessonId: true } } },
+      },
+    },
   });
   const completed = isStudent
     ? await prisma.lessonProgress.findMany({ where: { studentId: viewerId }, select: { lessonId: true } })
@@ -661,6 +671,7 @@ export async function getCourseRoadmap(viewerId: string, courseId: string, role 
         hasVideo: !!l.videoKey,
         hasHomework: l.assignments.length > 0,
         homeworkStatus: l.assignments[0] ? subStatus.get(l.assignments[0].id) ?? null : null,
+        ...(readsGuides ? { hasGuide: !!l.guide } : {}),
         ...state.get(l.id)!,
       })),
     })),

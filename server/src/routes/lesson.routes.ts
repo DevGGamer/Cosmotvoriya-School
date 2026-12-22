@@ -7,7 +7,7 @@ import { csrfProtection } from '../middleware/csrf';
 import { videoUpload } from '../middleware/upload';
 import { validate } from '../middleware/validate';
 import { idParamSchema } from '../schemas/user.schema';
-import { lessonSchema } from '../schemas/course.schema';
+import { lessonGuideSchema, lessonSchema } from '../schemas/course.schema';
 import {
   completeLesson,
   deleteLesson,
@@ -16,6 +16,7 @@ import {
   updateLesson,
   uploadLessonVideo,
 } from '../services/course.service';
+import { getLessonGuide, saveLessonGuide } from '../services/lessonGuide.service';
 
 export const lessonRouter = Router();
 const EDIT = requireRole('ADMIN', 'METHODOLOGIST');
@@ -56,6 +57,24 @@ lessonRouter.delete(
     await deleteLesson(req.params.id, req.user!.role);
     res.json({ ok: true });
   }),
+);
+
+// Teacher's guide: read by the teachers of the course, written by the methodologist.
+lessonRouter.get(
+  '/:id/guide',
+  requireAuth,
+  requireRole('ADMIN', 'METHODOLOGIST', 'TEACHER'),
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => res.json(await getLessonGuide(req.user!.id, req.user!.role, req.params.id))),
+);
+
+lessonRouter.put(
+  '/:id/guide',
+  requireAuth,
+  EDIT,
+  csrfProtection,
+  validate({ params: idParamSchema, body: lessonGuideSchema }),
+  asyncHandler(async (req, res) => res.json(await saveLessonGuide(req.params.id, req.body.content))),
 );
 
 // Builder: watch the uploaded story / teaching videos.

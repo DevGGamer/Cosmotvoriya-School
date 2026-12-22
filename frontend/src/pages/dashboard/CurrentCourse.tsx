@@ -10,6 +10,7 @@ import EmptyState from "@/components/dashboard/EmptyState";
 import { getCourseRoadmap } from "@/api/courses";
 import VoxelPlanet from "@/components/space/VoxelPlanet";
 import { SITE } from "@/lib/site";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Check,
   Lock,
@@ -18,6 +19,7 @@ import {
   ArrowRight,
   Trophy,
   BookOpen,
+  BookOpenText,
   Video,
   Sparkles,
   MapPin,
@@ -37,6 +39,8 @@ interface RoadLesson {
   hasVideo: boolean;
   hasHomework: boolean;
   homeworkStatus?: string | null;
+  /** Only for those who may read it: teachers of the course, methodologists, admins. */
+  hasGuide?: boolean;
 }
 
 const tint = (hex?: string | null) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#9a6cf6");
@@ -116,6 +120,11 @@ const LocationRow = ({
                 Задание на доработке
               </span>
             )}
+            {lesson.hasGuide && (
+              <span className="inline-flex items-center gap-1 text-sm text-emerald-300">
+                <BookOpenText className="h-3.5 w-3.5" /> Методичка
+              </span>
+            )}
             {completed && !returned && <span className="text-sm text-green-400">Пройдена</span>}
           </div>
           <p className={`font-bold mt-0.5 ${locked ? "text-muted-foreground" : "text-foreground"}`}>{lesson.title}</p>
@@ -136,6 +145,7 @@ const LocationRow = ({
 const CurrentCourse = () => {
   const { courseId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -251,7 +261,9 @@ const CurrentCourse = () => {
     );
   }
 
-  const openLesson = (id: string) => navigate(`/dashboard/courses/${courseId}/lesson/${id}`);
+  // Teachers and methodologists have no progress of their own: a location opens its guide.
+  const readsGuides = ["teacher", "methodologist", "admin"].includes(user?.role ?? "");
+  const openLesson = (id: string) => navigate(`/dashboard/courses/${courseId}/lesson/${id}${readsGuides ? "/guide" : ""}`);
   const all: RoadLesson[] = data.modules.flatMap((m: any) => m.lessons);
   const current = all.find((l) => l.current) ?? null;
   const finished = data.total > 0 && data.done >= data.total;
@@ -289,18 +301,20 @@ const CurrentCourse = () => {
             </div>
           </div>
 
-          <div className="mt-5">
-            <div className="flex items-baseline justify-between gap-2 mb-2">
-              <span className="font-bold text-foreground">Исследовано {data.progress}%</span>
-              <span className="text-sm text-muted-foreground">
-                {data.done} из {data.total}
-              </span>
+          {!readsGuides && (
+            <div className="mt-5">
+              <div className="flex items-baseline justify-between gap-2 mb-2">
+                <span className="font-bold text-foreground">Исследовано {data.progress}%</span>
+                <span className="text-sm text-muted-foreground">
+                  {data.done} из {data.total}
+                </span>
+              </div>
+              <Progress value={data.progress} className="h-2.5" />
+              <p className="text-sm text-muted-foreground mt-2">
+                Регионов пройдено: {regionsDone} из {data.modules.length}
+              </p>
             </div>
-            <Progress value={data.progress} className="h-2.5" />
-            <p className="text-sm text-muted-foreground mt-2">
-              Регионов пройдено: {regionsDone} из {data.modules.length}
-            </p>
-          </div>
+          )}
 
           {current ? (
             <div className="mt-5">
@@ -351,7 +365,7 @@ const CurrentCourse = () => {
                       <h3 className="font-heading font-bold text-foreground leading-tight break-words">{m.title}</h3>
                     </div>
                     <span className="text-sm text-muted-foreground shrink-0">
-                      {doneHere} из {lessons.length}
+                      {readsGuides ? `${lessons.length} лок.` : `${doneHere} из ${lessons.length}`}
                     </span>
                   </header>
                   {lessons.length === 0 ? (

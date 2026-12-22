@@ -218,8 +218,19 @@ model Lesson {
   materials     LessonMaterial[]
   progress      LessonProgress[]
   assignments   Assignment[]
+  guide         LessonGuide?
 
   @@index([moduleId, order])
+}
+
+/// Методичка урока для преподавателя (Markdown): расширенный сюжет, ход занятия, критерии,
+/// эталонные решения. Отдельная таблица, а не поле Lesson: там ответы, и ни один запрос,
+/// который отдаёт урок ученику, не должен захватить её случайно.
+model LessonGuide {
+  lessonId  String   @id
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  content   String   @db.Text
+  updatedAt DateTime @updatedAt
 }
 
 model LessonMaterial {

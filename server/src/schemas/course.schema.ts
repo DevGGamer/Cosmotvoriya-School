@@ -68,6 +68,12 @@ export const lessonSchema = z.object({
   teachingNote: z.string().trim().max(300).optional().nullable(),
 });
 
+/** Teacher's guide of a lesson (Markdown). Empty text removes the guide. */
+export const LESSON_GUIDE_MAX = 200_000;
+export const lessonGuideSchema = z.object({
+  content: z.string().max(LESSON_GUIDE_MAX, 'Методичка слишком большая — до 200 000 символов'),
+});
+
 export const reorderSchema = z.object({ ids: z.array(z.string()) });
 
 export type CourseCreateInput = z.infer<typeof courseCreateSchema>;

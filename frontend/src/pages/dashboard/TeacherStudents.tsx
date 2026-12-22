@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import DashboardLayout from "@/components/dashboard/DashboardLayout";
 import EmptyState from "@/components/dashboard/EmptyState";
@@ -27,7 +28,6 @@ const TeacherStudents = () => {
   return (
     <DashboardLayout title="Мои ученики">
       <div className="max-w-3xl mx-auto space-y-5">
-        <p className="text-sm text-muted-foreground">Ваши ученики и их прогресс по курсам.</p>
         {loading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -53,7 +53,12 @@ const TeacherStudents = () => {
                     </div>
                     <div className="space-y-2">
                       {s.courses.map((c) => (
-                        <div key={c.courseId} className="rounded-lg border border-border/50 bg-card/40 p-2.5">
+                        <Link
+                          key={c.courseId}
+                          to={`/dashboard/courses/${c.courseId}`}
+                          title="Карта курса и методички"
+                          className="block rounded-lg border border-border/50 bg-card/40 p-2.5 transition-colors hover:border-primary/50"
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-medium text-foreground truncate flex items-center gap-2 min-w-0">
                               <span className="truncate">{c.icon ? `${c.icon} ` : ""}{c.title}</span>
@@ -66,7 +71,7 @@ const TeacherStudents = () => {
                             </span>
                           </div>
                           <Progress value={c.progress} className="h-1.5 mt-2" />
-                        </div>
+                        </Link>
                       ))}
                     </div>
                   </CardContent>

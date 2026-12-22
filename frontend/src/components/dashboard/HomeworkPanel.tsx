@@ -214,7 +214,7 @@ const HomeworkPanel = ({ assignmentId, onDone }: Props) => {
             </div>
           </div>
         )}
-        {assignment.description && <p className="text-sm text-muted-foreground">{assignment.description}</p>}
+        {assignment.description && <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{assignment.description}</p>}
 
 
         {isAuto ? (
