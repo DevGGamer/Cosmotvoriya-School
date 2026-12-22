@@ -4,7 +4,7 @@ import { asyncHandler } from '../core/asyncHandler';
 import { BadRequestError } from '../core/AppError';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { csrfProtection } from '../middleware/csrf';
-import { videoUpload } from '../middleware/upload';
+import { materialUpload, videoUpload } from '../middleware/upload';
 import { validate } from '../middleware/validate';
 import { idParamSchema } from '../schemas/user.schema';
 import { lessonGuideSchema, lessonSchema } from '../schemas/course.schema';
@@ -16,7 +16,7 @@ import {
   updateLesson,
   uploadLessonVideo,
 } from '../services/course.service';
-import { getLessonGuide, saveLessonGuide } from '../services/lessonGuide.service';
+import { addGuideFile, getLessonGuide, removeGuideFile, saveLessonGuide } from '../services/lessonGuide.service';
 
 export const lessonRouter = Router();
 const EDIT = requireRole('ADMIN', 'METHODOLOGIST');
@@ -75,6 +75,33 @@ lessonRouter.put(
   csrfProtection,
   validate({ params: idParamSchema, body: lessonGuideSchema }),
   asyncHandler(async (req, res) => res.json(await saveLessonGuide(req.params.id, req.body.content))),
+);
+
+// Pictures and files of the guide: one per request, temp file on disk.
+lessonRouter.post(
+  '/:id/guide/files',
+  requireAuth,
+  EDIT,
+  csrfProtection,
+  validate({ params: idParamSchema }),
+  materialUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) throw new BadRequestError('Файл не получен');
+    try {
+      res.status(201).json(await addGuideFile(req.params.id, req.file));
+    } finally {
+      await fs.rm(req.file.path, { force: true });
+    }
+  }),
+);
+
+lessonRouter.delete(
+  '/guide-files/:id',
+  requireAuth,
+  EDIT,
+  csrfProtection,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => res.json(await removeGuideFile(req.params.id))),
 );
 
 // Builder: watch the uploaded story / teaching videos.

@@ -1,10 +1,11 @@
 import { lazy, Suspense } from "react";
 import { Loader2 } from "lucide-react";
+import type { GuideFile } from "@/api/courses";
 
 // The Markdown parser is loaded only when a guide is actually shown.
 const View = lazy(() => import("./GuideMarkdownView"));
 
-const GuideMarkdown = ({ content }: { content: string }) => (
+const GuideMarkdown = ({ content, files }: { content: string; files: GuideFile[] }) => (
   <Suspense
     fallback={
       <div className="flex justify-center py-10">
@@ -12,7 +13,7 @@ const GuideMarkdown = ({ content }: { content: string }) => (
       </div>
     }
   >
-    <View content={content} />
+    <View content={content} files={files} />
   </Suspense>
 );
 

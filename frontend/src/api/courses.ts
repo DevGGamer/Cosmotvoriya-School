@@ -80,6 +80,16 @@ export const deleteLesson = (id: string) => api.delete(`/api/lessons/${id}`).the
 
 // ── Teacher's guide of a lesson (Markdown) ──
 export const LESSON_GUIDE_MAX = 200_000;
+export interface GuideFile {
+  id: string;
+  name: string;
+  size: number;
+  isImage: boolean;
+  /** Downloads the file. */
+  url: string | null;
+  /** Shows a picture in the page; null for other files. */
+  viewUrl: string | null;
+}
 export interface LessonGuide {
   id: string;
   title: string;
@@ -95,10 +105,19 @@ export interface LessonGuide {
   teachingNote: string | null;
   homework: { id: string; title: string; description: string; checkType: "AUTO" | "TEACHER"; maxGrade: number } | null;
   content: string;
+  files: GuideFile[];
   updatedAt: string | null;
 }
 export const getLessonGuide = (lessonId: string) =>
   api.get<LessonGuide>(`/api/lessons/${lessonId}/guide`).then((r) => r.data);
+export const addGuideFile = (lessonId: string, file: File, onUploadProgress?: (e: AxiosProgressEvent) => void) => {
+  const fd = new FormData();
+  fd.append("file", file);
+  return api
+    .post<GuideFile>(`/api/lessons/${lessonId}/guide/files`, fd, { onUploadProgress, timeout: 0 })
+    .then((r) => r.data);
+};
+export const removeGuideFile = (fileId: string) => api.delete(`/api/lessons/guide-files/${fileId}`).then((r) => r.data);
 export const saveLessonGuide = (lessonId: string, content: string) =>
   api
     .put<{ content: string; updatedAt: string | null }>(`/api/lessons/${lessonId}/guide`, { content })

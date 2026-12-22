@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BookOpenText, ClipboardList, Film, GraduationCap, Loader2, Map as MapIcon } from "lucide-react";
 import DashboardLayout from "@/components/dashboard/DashboardLayout";
+import AssignmentMaterials from "@/components/dashboard/AssignmentMaterials";
 import EmptyState from "@/components/dashboard/EmptyState";
 import GuideMarkdown from "@/components/dashboard/GuideMarkdown";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getApiErrorMessage } from "@/api";
 import { getLessonGuide, type LessonGuide as Guide } from "@/api/courses";
+import { splitGuideFiles } from "@/lib/guideFiles";
 
 /** What the student sees at each step, so the teacher does not have to guess. */
 const StudentSees = ({ icon: Icon, title, text }: { icon: typeof Film; title: string; text: string | null }) => (
@@ -56,6 +58,7 @@ const LessonGuide = () => {
   }
 
   const hw = data.homework;
+  const { attached } = splitGuideFiles(data.content, data.files);
   return (
     <DashboardLayout showBack title="Методичка">
       <div className="mx-auto max-w-4xl space-y-5">
@@ -85,14 +88,16 @@ const LessonGuide = () => {
           </CardContent>
         </Card>
 
+        <AssignmentMaterials files={attached} title="Файлы к уроку" />
+
         {data.content ? (
           <Card variant="glass">
             <CardContent className="p-5 sm:p-8">
-              <GuideMarkdown content={data.content} />
+              <GuideMarkdown content={data.content} files={data.files} />
             </CardContent>
           </Card>
         ) : (
-          <EmptyState icon={BookOpenText} title="Методички пока нет" />
+          !data.files.length && <EmptyState icon={BookOpenText} title="Методички пока нет" />
         )}
 
         <nav className="flex flex-col gap-3 sm:flex-row sm:justify-end" aria-label="Уроки курса">

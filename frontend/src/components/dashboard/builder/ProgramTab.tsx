@@ -17,27 +17,22 @@ import {
   updateModule,
   uploadLessonVideo,
   getLessonVideoUrls,
-  getLessonGuide,
-  saveLessonGuide,
-  LESSON_GUIDE_MAX,
   type CourseLesson,
   type CourseModule,
   type CourseStructure,
 } from "@/api/courses";
 import HomeworkEditorDialog from "@/components/dashboard/HomeworkEditorDialog";
-import GuideMarkdown from "@/components/dashboard/GuideMarkdown";
+import GuideStep from "./GuideStep";
+import StepCard from "./StepCard";
 import {
-  BookOpenText,
   Check,
   ChevronDown,
   ChevronUp,
   ClipboardList,
-  Eye,
   Film,
   GraduationCap,
   GripVertical,
   Map as MapIcon,
-  Pencil,
   Play,
   Plus,
   Trash2,
@@ -470,54 +465,6 @@ const MoveButtons = ({ onUp, onDown, what }: { onUp?: () => void; onDown?: () =>
   </div>
 );
 
-const StepCard = ({
-  n,
-  icon: Icon,
-  title,
-  hint,
-  done,
-  status,
-  children,
-}: {
-  n?: number;
-  icon: typeof Film;
-  title: string;
-  hint: string;
-  done: boolean;
-  status: string;
-  children: React.ReactNode;
-}) => (
-  <div className="rounded-2xl border border-border/60 bg-card/40 p-4 sm:p-5">
-    <div className="flex flex-wrap items-start gap-3">
-      <span
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-          done ? "bg-emerald-500/15 text-emerald-300" : "bg-white/5 text-muted-foreground"
-        }`}
-      >
-        <Icon className="h-5 w-5" />
-      </span>
-      {/* The status sits next to the title (under it on phones), so the hint keeps the full width. */}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="font-semibold text-foreground">
-            {n ? `${n}. ` : ""}
-            {title}
-          </h3>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-sm ${
-              done ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-400/10 text-amber-300"
-            }`}
-          >
-            {status}
-          </span>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
-      </div>
-    </div>
-    <div className="mt-4 space-y-3">{children}</div>
-  </div>
-);
-
 const VideoStep = ({
   n,
   kind,
@@ -629,132 +576,6 @@ const VideoStep = ({
         />
         <p className="text-right text-xs text-muted-foreground">{len}/300 · сохраняется само</p>
       </div>
-    </StepCard>
-  );
-};
-
-/** Teacher's guide: Markdown pasted or loaded from a file. Saves itself; students never see it. */
-const GuideStep = ({ lessonId }: { lessonId: string }) => {
-  const { toast } = useToast();
-  const [state, setState] = useState<"loading" | "error" | "ready">("loading");
-  const [text, setText] = useState("");
-  const [saved, setSaved] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const latest = useRef({ text: "", saved: "" });
-  latest.current = { text, saved };
-
-  const load = () => {
-    setState("loading");
-    getLessonGuide(lessonId)
-      .then((g) => {
-        setText(g.content);
-        setSaved(g.content);
-        setState("ready");
-      })
-      // Never show an empty field here: typing into it would overwrite the stored guide.
-      .catch(() => setState("error"));
-  };
-  useEffect(load, [lessonId]);
-
-  const save = async (value: string) => {
-    if (value === latest.current.saved) return;
-    setBusy(true);
-    try {
-      await saveLessonGuide(lessonId, value);
-      setSaved(value);
-    } catch (e) {
-      toast({ title: "Методичка не сохранилась", description: getApiErrorMessage(e), variant: "destructive" });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Save a moment after typing stops, and whatever is left when another lesson is opened.
-  useEffect(() => {
-    if (state !== "ready" || text === saved) return;
-    const t = window.setTimeout(() => save(text), 1500);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
-  useEffect(
-    () => () => {
-      if (latest.current.text !== latest.current.saved) void saveLessonGuide(lessonId, latest.current.text).catch(() => {});
-    },
-    [lessonId],
-  );
-
-  const loadFile = async (file: File) => {
-    const value = (await file.text()).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
-    if (value.length > LESSON_GUIDE_MAX) {
-      toast({ title: "Файл слишком большой", description: "Методичка — до 200 000 символов.", variant: "destructive" });
-      return;
-    }
-    if (text.trim() && !window.confirm("Заменить текущую методичку текстом из файла?")) return;
-    setText(value);
-    setPreview(true);
-  };
-
-  const has = !!text.trim();
-  return (
-    <StepCard
-      icon={BookOpenText}
-      title="Методичка преподавателю"
-      hint="Ученик её не видит."
-      done={has}
-      status={state === "loading" ? "Загружаем…" : state === "error" ? "Не загрузилась" : has ? "Методичка есть" : "Нет методички"}
-    >
-      {state === "error" && (
-        <Button variant="glass" size="sm" onClick={load}>
-          Попробовать ещё раз
-        </Button>
-      )}
-      {state === "ready" && (
-        <>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".md,.markdown,.txt,text/markdown,text/plain"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void loadFile(f);
-            }}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant={has ? "glass" : "cosmic"} size="sm" onClick={() => fileRef.current?.click()}>
-              <Upload className="mr-2 h-4 w-4" /> Загрузить .md
-            </Button>
-            {has && (
-              <Button variant="ghost" size="sm" onClick={() => setPreview((p) => !p)}>
-                {preview ? <Pencil className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
-                {preview ? "Редактировать" : "Как увидит преподаватель"}
-              </Button>
-            )}
-            <span className="text-sm text-muted-foreground sm:ml-auto" aria-live="polite">
-              {busy ? "Сохраняем…" : text !== saved ? "Не сохранено" : has ? "Сохранено" : ""}
-            </span>
-          </div>
-          {preview && has ? (
-            <div className="max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-background/40 p-4 sm:p-5">
-              <GuideMarkdown content={text} />
-            </div>
-          ) : (
-            <Textarea
-              rows={12}
-              maxLength={LESSON_GUIDE_MAX}
-              value={text}
-              aria-label="Текст методички"
-              placeholder="Вставьте методичку в формате Markdown или загрузите файл .md"
-              className="font-mono text-sm leading-relaxed"
-              onChange={(e) => setText(e.target.value)}
-              onBlur={() => save(text)}
-            />
-          )}
-        </>
-      )}
     </StepCard>
   );
 };

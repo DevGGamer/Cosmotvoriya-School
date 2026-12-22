@@ -219,6 +219,7 @@ model Lesson {
   progress      LessonProgress[]
   assignments   Assignment[]
   guide         LessonGuide?
+  guideFiles    LessonGuideFile[]
 
   @@index([moduleId, order])
 }
@@ -231,6 +232,21 @@ model LessonGuide {
   lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   content   String   @db.Text
   updatedAt DateTime @updatedAt
+}
+
+/// Картинки и файлы методички (bucket materials). Текст ссылается на них по имени:
+/// ![схема](schema.png), поэтому имя внутри урока уникально.
+model LessonGuideFile {
+  id        String   @id @default(cuid())
+  lessonId  String
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  objectKey String
+  fileName  String
+  sizeBytes Int      @default(0)
+  isImage   Boolean  @default(false) // по байтам файла: можно показывать прямо в тексте
+  createdAt DateTime @default(now())
+
+  @@unique([lessonId, fileName])
 }
 
 model LessonMaterial {

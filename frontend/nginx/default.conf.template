@@ -50,11 +50,11 @@ server {
     resolver 127.0.0.11 valid=10s ipv6=off;
     set $backend_upstream http://backend:8000;
 
-    # Big uploads: lesson video (backend MAX_VIDEO_MB, 1024) and assignment materials
+    # Big uploads: lesson video (backend MAX_VIDEO_MB, 1024), assignment materials and guide files
     # (MAX_MATERIAL_MB, 500 — a .unitypackage), a student's work (up to 10 files of
     # MAX_SUBMISSION_MB, 200) + multipart overhead. Streamed to the API instead of being
     # buffered by nginx first. Regex location wins over /api/.
-    location ~ ^/api/(lessons/[^/]+/video|assignments/[^/]+/(files|submit))$ {
+    location ~ ^/api/(lessons/[^/]+/(video|guide/files)|assignments/[^/]+/(files|submit))$ {
         # A long upload is a single request; the connection cap matters more than rate here.
         limit_req  zone=api_rl burst=40 nodelay;
         limit_conn api_conn 20;

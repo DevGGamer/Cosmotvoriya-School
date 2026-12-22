@@ -30,13 +30,14 @@ export const fileKind = (name: string): { icon: typeof FileIcon; label: string }
 /**
  * Materials of an assignment for the student: shown first on the «Задание» step, before
  * the task text, so the files needed to do the work are found right away.
+ * The teacher gets the files of a lesson guide in the same form (`title`).
  */
-const AssignmentMaterials = ({ files }: { files: AssignmentFile[] }) => {
+const AssignmentMaterials = ({ files, title = "Материалы к заданию" }: { files: AssignmentFile[]; title?: string }) => {
   if (!files.length) return null;
   return (
     <section className="glass-card rounded-2xl border border-primary/30 p-4 sm:p-5">
       <h3 className="mb-3 font-display font-bold text-foreground">
-        Материалы к заданию <span className="font-normal text-muted-foreground">· {files.length}</span>
+        {title} <span className="font-normal text-muted-foreground">· {files.length}</span>
       </h3>
       <ul className="space-y-2">
         {files.map((f) => {

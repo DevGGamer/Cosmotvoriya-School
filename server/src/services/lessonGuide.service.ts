@@ -1,5 +1,18 @@
-import { ForbiddenError, NotFoundError } from '../core/AppError';
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../core/AppError';
 import { prisma } from '../lib/prisma';
+import {
+  BUCKETS,
+  IMAGE_MIMES,
+  MATERIAL_MIMES,
+  downloadDisposition,
+  extForMime,
+  presignGet,
+  putObjectFromFile,
+  removeObject,
+  sniffMaterialFromFile,
+} from '../lib/storage';
 import { teachesCourse } from './course.service';
 
 /**
@@ -17,6 +30,7 @@ export async function getLessonGuide(viewerId: string, role: string, lessonId: s
       storyNote: true,
       teachingNote: true,
       guide: { select: { content: true, updatedAt: true } },
+      guideFiles: { orderBy: { createdAt: 'asc' } },
       assignments: {
         take: 1,
         orderBy: { order: 'asc' },
@@ -53,6 +67,7 @@ export async function getLessonGuide(viewerId: string, role: string, lessonId: s
     homework: lesson.assignments[0] ?? null,
     content: lesson.guide?.content ?? '',
     updatedAt: lesson.guide?.updatedAt ?? null,
+    files: await Promise.all(lesson.guideFiles.map(guideFileDto)),
   };
 }
 
@@ -71,4 +86,78 @@ export async function saveLessonGuide(lessonId: string, raw: string) {
     update: { content },
     select: { content: true, updatedAt: true },
   });
+}
+
+// ── Pictures and files of the guide ──
+export const MAX_GUIDE_FILES = 60;
+/** The guide stays open for the whole lesson, so its links live longer than the usual hour. */
+const LINK_TTL = 4 * 3600;
+
+const guideFileDto = async (f: { id: string; objectKey: string; fileName: string; sizeBytes: number; isImage: boolean }) => ({
+  id: f.id,
+  name: f.fileName,
+  size: f.sizeBytes,
+  isImage: f.isImage,
+  url: await presignGet(BUCKETS.materials, f.objectKey, LINK_TTL, downloadDisposition(f.fileName)).catch(() => null),
+  /** Shown inside the text; only for real pictures (type checked by bytes). */
+  viewUrl: f.isImage ? await presignGet(BUCKETS.materials, f.objectKey, LINK_TTL).catch(() => null) : null,
+});
+
+/** A name that is safe inside a Markdown link, split into its base and extension. */
+function splitName(original: string): [string, string] {
+  // eslint-disable-next-line no-control-regex
+  const clean = original.normalize('NFC').replace(/[<>:"/\\|?*%\u0000-\u001f]/g, '-').trim() || 'file';
+  const m = /^(.+)(\.[a-z0-9]{1,15})$/i.exec(clean);
+  return m ? [m[1].slice(0, 150), m[2]] : [clean.slice(0, 150), ''];
+}
+
+/** One file per request; the upload is a temp file on disk. A taken name gets a number: schema-2.png. */
+export async function addGuideFile(lessonId: string, file: Express.Multer.File) {
+  const lesson = await prisma.lesson.findUnique({
+    where: { id: lessonId },
+    select: { guideFiles: { select: { fileName: true } } },
+  });
+  if (!lesson) throw new NotFoundError('Урок не найден');
+  if (lesson.guideFiles.length >= MAX_GUIDE_FILES) {
+    throw new BadRequestError(`К уроку можно приложить не больше ${MAX_GUIDE_FILES} файлов`);
+  }
+  const mime = await sniffMaterialFromFile(file.path);
+  if (!mime || !MATERIAL_MIMES.has(mime)) {
+    throw new BadRequestError('Такой файл не подходит. Можно: картинки, PDF, DOCX, архивы ZIP, RAR, 7Z, .unitypackage и текстовые файлы с кодом');
+  }
+
+  const isImage = IMAGE_MIMES.has(mime);
+  const [base, ext] = splitName(file.originalname);
+  const keyExt = isImage ? extForMime(mime) : ext.slice(1).toLowerCase() || extForMime(mime);
+  const objectKey = `guides/${lessonId}/${randomUUID()}.${keyExt}`;
+  await putObjectFromFile(BUCKETS.materials, objectKey, file.path, mime);
+
+  try {
+    const taken = new Set(lesson.guideFiles.map((f) => f.fileName.toLowerCase()));
+    for (let n = 1; n <= MAX_GUIDE_FILES * 2; n++) {
+      const fileName = n === 1 ? `${base}${ext}` : `${base}-${n}${ext}`;
+      if (taken.has(fileName.toLowerCase())) continue;
+      try {
+        const row = await prisma.lessonGuideFile.create({
+          data: { lessonId, objectKey, fileName, sizeBytes: file.size, isImage },
+        });
+        return await guideFileDto(row);
+      } catch (e) {
+        // A parallel upload took the name in the meantime: try the next number.
+        if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
+      }
+    }
+    throw new BadRequestError('Переименуйте файл: такое имя уже занято');
+  } catch (e) {
+    await removeObject(BUCKETS.materials, objectKey).catch(() => {});
+    throw e;
+  }
+}
+
+export async function removeGuideFile(id: string) {
+  const f = await prisma.lessonGuideFile.findUnique({ where: { id } });
+  if (!f) throw new NotFoundError('Файл не найден');
+  await prisma.lessonGuideFile.deleteMany({ where: { id } });
+  await removeObject(BUCKETS.materials, f.objectKey).catch(() => {});
+  return { ok: true };
 }

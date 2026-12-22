@@ -10,6 +10,7 @@ import {
   sniffMime,
   sniffMimeFromFile,
   processImageToWebp,
+  removeObject,
   BUCKETS,
   IMAGE_MIMES,
   DOC_MIMES,
@@ -181,6 +182,14 @@ async function studentDataIn(scope: { courseId?: string; moduleId?: string; less
   return progress + submissions > 0;
 }
 
+/** Deletes and then clears the stored guide files of the lessons that went with it. */
+async function withGuideFiles<T>(where: Prisma.LessonWhereInput, del: () => Promise<T>): Promise<T> {
+  const files = await prisma.lessonGuideFile.findMany({ where: { lesson: where }, select: { objectKey: true } });
+  const result = await del();
+  await Promise.all(files.map((f) => removeObject(BUCKETS.materials, f.objectKey).catch(() => {})));
+  return result;
+}
+
 export async function deleteCourse(id: string, role: string = 'ADMIN') {
   const course = await prisma.course.findUnique({
     where: { id },
@@ -193,7 +202,7 @@ export async function deleteCourse(id: string, role: string = 'ADMIN') {
     }
     if (course._count.enrollments > 0 || (await studentDataIn({ courseId: id }))) throw new ForbiddenError(ONLY_ADMIN_DELETES);
   }
-  await prisma.course.delete({ where: { id } });
+  await withGuideFiles({ module: { courseId: id } }, () => prisma.course.delete({ where: { id } }));
 }
 
 // ── Modules ──
@@ -218,7 +227,7 @@ export async function updateModule(id: string, input: ModuleInput) {
 export async function deleteModule(id: string, role: string = 'ADMIN') {
   if (role !== 'ADMIN' && (await studentDataIn({ moduleId: id }))) throw new ForbiddenError(ONLY_ADMIN_DELETES);
   try {
-    await prisma.module.delete({ where: { id } });
+    await withGuideFiles({ moduleId: id }, () => prisma.module.delete({ where: { id } }));
   } catch {
     throw new NotFoundError('Модуль не найден');
   }
@@ -263,7 +272,7 @@ export async function updateLesson(id: string, input: LessonInput) {
 export async function deleteLesson(id: string, role: string = 'ADMIN') {
   if (role !== 'ADMIN' && (await studentDataIn({ lessonId: id }))) throw new ForbiddenError(ONLY_ADMIN_DELETES);
   try {
-    await prisma.lesson.delete({ where: { id } });
+    await withGuideFiles({ id }, () => prisma.lesson.delete({ where: { id } }));
   } catch {
     throw new NotFoundError('Урок не найден');
   }
@@ -573,7 +582,7 @@ export async function getCourseRoadmap(viewerId: string, courseId: string, role 
     include: {
       lessons: {
         orderBy: { order: 'asc' },
-        include: { assignments: { select: { id: true } }, guide: { select: { lessonId: true } } },
+        include: { assignments: { select: { id: true } }, guide: { select: { lessonId: true } }, _count: { select: { guideFiles: true } } },
       },
     },
   });
@@ -671,7 +680,7 @@ export async function getCourseRoadmap(viewerId: string, courseId: string, role 
         hasVideo: !!l.videoKey,
         hasHomework: l.assignments.length > 0,
         homeworkStatus: l.assignments[0] ? subStatus.get(l.assignments[0].id) ?? null : null,
-        ...(readsGuides ? { hasGuide: !!l.guide } : {}),
+        ...(readsGuides ? { hasGuide: !!l.guide || l._count.guideFiles > 0 } : {}),
         ...state.get(l.id)!,
       })),
     })),
