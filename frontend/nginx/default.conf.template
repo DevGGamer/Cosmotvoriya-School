@@ -5,6 +5,18 @@
 #                 local: http://localhost:4000   prod: https://files.<domain>
 #   REAL_IP_FROM  CIDR allowed to set the client IP via X-Forwarded-For
 #                 local: 127.0.0.1/32 (nobody)   prod: the Caddy network subnet
+
+# ── Edge rate limiting (http context) ──────────────────────────────────────────
+# A backstop against request floods, in front of the app's own per-route limiter
+# (which is in-memory and only kicks in after the request reaches Node). Keyed on
+# $binary_remote_addr, which realip (below) has already set to the true client IP,
+# so Caddy's address is never the key and a client can't pool requests to dodge it.
+# Only /api/ is limited; static files are cheap for nginx and a page load must not
+# trip the limiter. 20 req/s sustained is far above a human's API rate; burst=40
+# absorbs the cluster of calls a page fires on load, excess returns 429.
+limit_req_zone  $binary_remote_addr zone=api_rl:10m   rate=20r/s;
+limit_conn_zone $binary_remote_addr zone=api_conn:10m;
+
 server {
     listen 80;
     server_name _;
@@ -43,6 +55,12 @@ server {
     # MAX_SUBMISSION_MB, 200) + multipart overhead. Streamed to the API instead of being
     # buffered by nginx first. Regex location wins over /api/.
     location ~ ^/api/(lessons/[^/]+/video|assignments/[^/]+/(files|submit))$ {
+        # A long upload is a single request; the connection cap matters more than rate here.
+        limit_req  zone=api_rl burst=40 nodelay;
+        limit_conn api_conn 20;
+        limit_req_status  429;
+        limit_conn_status 429;
+
         proxy_pass $backend_upstream;
         proxy_http_version 1.1;
 
@@ -62,6 +80,13 @@ server {
     }
 
     location /api/ {
+        # Flood backstop (zones defined at the top). burst=40 nodelay lets a page's
+        # opening cluster of API calls through; sustained abuse over 20 r/s gets 429.
+        limit_req  zone=api_rl burst=40 nodelay;
+        limit_conn api_conn 30;
+        limit_req_status  429;
+        limit_conn_status 429;
+
         proxy_pass $backend_upstream;
         proxy_http_version 1.1;
 
